@@ -276,7 +276,7 @@ Markdownの編集欄には，左に太い線も付きます．
 編集欄の外(保存のボタンなど)へ移るには，''Esc''を押してから''Tab''を押します．保存は''Alt+S''(Firefoxでは''Alt+Shift+S''，Macでは''Control+Option+S'')でもできます．
 部分編集の欄で書きかけがあるときは，''Esc''を1回押しても閉じません．続けてもう一度''Esc''を押すと，変更を捨てて閉じます．
 
-表のセル，関連リストの語と説明，カレンダーやページの一覧から開いたほかのページ，文字だけのページの編集欄では，これらは働きません．
+表のセル，関連リストの語と説明，カレンダーやページの一覧から開いたほかのページ，文字だけのページの編集欄では，EnterとTabの補助は働きません．
 個人設定の''EnterとTabで書式を補助する''で切れます(切ると''Tab''は今までどおり次のボタンへ移ります．''Esc''の扱いは切っても同じです)([[個人設定:../SiteMenu#個人設定]])．
 記法ごとの動きは[[Markdown記法の箇条書き:../Markdown/Basic#箇条書き]]と[[Wiki記法の箇条書き:../Wiki/LineHead#箇条書き]]にあります．
 
@@ -855,7 +855,7 @@ To start a new line without a marker, press ''Shift+Enter''.
 To move out of the edit box (to the save buttons and so on), press ''Esc'' and then ''Tab''. You can also save with ''Alt+S'' (''Alt+Shift+S'' in Firefox, ''Control+Option+S'' on a Mac).
 When the partial edit box has unsaved changes, pressing ''Esc'' once does not close it. Pressing ''Esc'' again right after that discards the changes and closes it.
 
-None of this works in the edit boxes of table cells, of the terms and descriptions of description lists, of other pages opened from a calendar or a list of pages, and of plain text pages.
+The Enter and Tab assistance does not work in the edit boxes of table cells, of the terms and descriptions of description lists, of other pages opened from a calendar or a list of pages, and of plain text pages.
 You can turn it off with ''Assist formatting with Enter and Tab'' in the preferences (then ''Tab'' moves to the next button as before; ''Esc'' works the same either way) ([[Preferences:../SiteMenu#Preferences]]).
 How it works in each notation is on [[Lists in Markdown notation:../Markdown/Basic#Lists]] and [[Lists in Wiki notation:../Wiki/LineHead#Lists]].
 
