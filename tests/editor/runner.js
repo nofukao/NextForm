@@ -470,6 +470,23 @@ E2E_CASES.push({name: 'e2e-esc-partial-tab', run: function() {
     }
 }});
 
+/* 1 回目の Esc のあとにクリック・欄から離れる・キーを使わない書き換え (右クリックの貼り付けなど) があれば、次の Esc はまた 1 回目 */
+['click', 'blur', 'input'].forEach(function(type) {
+    E2E_CASES.push({name: 'e2e-esc-partial-' + type, run: function() {
+	var form = editorPartialForm('a', 'ab');
+	try {
+	    wikiEditEscape(EDITOR_ESC);
+	    form.textarea.dispatchEvent(type === 'click' ? new MouseEvent('click', {bubbles: true}) :
+					(type === 'blur' ? new FocusEvent('blur') : new Event('input', {bubbles: true})));
+	    wikiEditEscape(EDITOR_ESC);
+	    var open = editingForm === form && !!form.parentNode;
+	    return {ok: open, detail: type + ' のあとの Esc で閉じた'};
+	} finally {
+	    editorPartialCleanup(form);
+	}
+    }});
+});
+
 /* 最初の 1 回だけ、欄にフォーカスしたときに Tab の使い方の案内を出す */
 E2E_CASES.push({name: 'e2e-tab-hint', run: function() {
     document.cookie = 'nextform_tab_info=; expires=Thu, 01 Jan 1970 00:00:00 GMT';

@@ -3476,6 +3476,7 @@ function autoIndentWikiBraceStep(line, open) {
  * 行ごとに、記号を足したり項目と見たりしてはいけない行か (コードの行) を表にする。
  * コードの行は {indent: 桁, kind: 種類}、ふつうの行は null。種類は 'front' (フロントマター)、
  * 'fence' (コードブロック)、'quote' (引用の中のコードブロック)、'brace' (Wiki 記法の {…} の中)。
+ * コードブロックの開きと閉じの行には edge: true を付ける。
  *   Markdown: フロントマターの行 (桁 0) と、コードブロックの行 (開きの行の字下げの桁)
  *   Wiki 記法: 閉じていない { の中で始まる行 (-{…} の続き、&pre{…} の中)。項目の続きなので桁 1
  * 字下げのあるコードブロックは項目の中身 (子) で、箇条書きを終わらせない。字下げの無い
@@ -3517,12 +3518,14 @@ function autoIndentCodeMap(lines, notation) {
 		fence = f;
 		fenceIndent = autoIndentColumns(/^[ \t]*/.exec(lines[i])[0]);
 		fenceKind = /^[ \t]*>/.test(lines[i]) ? 'quote' : 'fence';
-		map[i] = {indent: fenceIndent, kind: fenceKind};
+		map[i] = {indent: fenceIndent, kind: fenceKind, edge: true};
 	    }
 	} else {
 	    map[i] = {indent: fenceIndent, kind: fenceKind};
-	    if(f && f.mark === fence.mark && f.length >= fence.length && autoIndentIsBlank(f.rest))
+	    if(f && f.mark === fence.mark && f.length >= fence.length && autoIndentIsBlank(f.rest)) {
+		map[i].edge = true;
 		fence = null;
+	    }
 	}
     }
     return map;
@@ -3947,14 +3950,32 @@ function autoIndentShiftMarkdown(lines, first, endLine, lastLine, direction) {
 function autoIndentUnlistMarkdown(lines, first, endLine, lastLine) {
     var notation = 'markdown';
     var newLines = [];
+    var changed = false;
     for(var i = first; i <= lastLine; i++) {
 	var p = autoIndentParseAt(lines, i, notation);
-	if(i <= endLine && !autoIndentCodeAt(lines, i, notation) && p.isList && autoIndentDepth(p, notation) === 0)
+	if(i <= endLine && !autoIndentCodeAt(lines, i, notation) && p.isList && autoIndentDepth(p, notation) === 0 &&
+	   autoIndentPlainContent(p.content, notation)) {
 	    newLines.push(p.quote + p.content);
-	else
+	    changed = true;
+	} else {
 	    newLines.push(lines[i]);
+	}
     }
-    return newLines;
+    return changed ? newLines : null;
+}
+
+/*
+ * 記号を外した中身を、そのまま段落として置けるか。外すと見出し・箇条書き・引用・表・
+ * コードブロック・区切り線などに変わる中身 (「- # x」「- -5度」「-{…}」) は外さない
+ * (Shift+Tab で意味を変えない)。
+ */
+function autoIndentPlainContent(content, notation) {
+    if(notation === 'wiki')
+	return !/^([-+*:>|,~ \t{]|={4,}|\/\/|\/\*)/.test(content);
+    var p = autoIndentParseLine(content, notation);
+    return !p.isList && !p.isQuote && !autoIndentHeading(content, notation) && !autoIndentIsTableRow(content) &&
+	!autoIndentFence(content) && !/^([-*_])([ \t]*\1){2,}[ \t]*$/.test(content) && !/^[ \t]/.test(content) &&
+	!/^(<|:::|\[[^\]]+\]:)/.test(content);
 }
 
 /*
@@ -3973,12 +3994,15 @@ function autoIndentShiftWiki(lines, first, endLine, lastLine, direction) {
     var depth0 = autoIndentDepth(autoIndentParseAt(work, first, notation), notation);
     if(direction < 0 && depth0 === 1) {
 	/* いちばん外の項目の Shift+Tab: 記号 (とそのあとの空白) を外して段落に戻す */
+	var unlisted = false;
 	for(var u = first; u <= endLine; u++) {
 	    var pu = autoIndentCodeAt(work, u, notation) ? null : autoIndentParseAt(work, u, notation);
-	    if(pu && pu.isList && pu.marker.length === 1)
+	    if(pu && pu.isList && pu.marker.length === 1 && autoIndentPlainContent(pu.content, notation)) {
 		work[u] = pu.content;
+		unlisted = true;
+	    }
 	}
-	return work.slice(first, lastLine + 1);
+	return unlisted ? work.slice(first, lastLine + 1) : null;
     }
     var oldSymbol = null;
     var newSymbol = null;
@@ -4053,8 +4077,10 @@ function autoIndentReplaceLines(text, lines, lineStarts, first, last, newLines, 
 
 /*
  * Tab で字下げするコードの行なら、Shift+Tab で戻せる字下げの下限の桁。違えば -1 (spec §11.1)。
- *   Markdown: コードブロックの行 (引用の中のコードブロックとフロントマターは外す)。
- *             下限は開きの行の字下げ (項目の中のコードブロックを項目の外へ出さない)
+ *   Markdown: コードブロックの中の行 (引用の中のコードブロックとフロントマターは外す)。
+ *             下限は開きの行の字下げ (項目の中のコードブロックを項目の外へ出さない)。
+ *             開きと閉じの行は外す (CommonMark では字下げ 3 桁までで、片方だけ 4 桁下げると
+ *             ブロックが閉じず、そこから文書の終わりまでがコードになる)
  *   Wiki 記法: 行頭が半角スペースの行 (整形済み)。下限は 1 (空白を全部消すと、
  *             「 *ptr」が見出しに、「 -x」が箇条書きに変わる)
  */
@@ -4062,7 +4088,7 @@ function autoIndentCodeFloor(lines, index, notation) {
     if(notation === 'wiki')
 	return lines[index].charAt(0) === ' ' ? 1 : -1;
     var code = autoIndentCodeAt(lines, index, notation);
-    return (code && code.kind === 'fence') ? code.indent : -1;
+    return (code && code.kind === 'fence' && !code.edge) ? code.indent : -1;
 }
 
 /*
@@ -4238,9 +4264,11 @@ function autoIndentHeading(line, notation) {
 
 /*
  * 段落の行か (Tab で箇条書きの項目にする行。spec §11.1)。空行・コードの行・箇条書き・引用・
- * 表・見出しと、次の行は外す。Markdown: 区切り線、下線の見出しの下線、HTML のブロックらしい行 (<)、
- * 折りたたみなどの囲み (:::)、リンクと脚注の定義 ([x]:)。Wiki 記法: 整形済み (行頭の空白)、
- * 定義の箇条書き (:)、見出し (*)、表 (|)、~ の行、{ で始まる行、区切り線 (====)、コメント (// /*)。
+ * 表・見出しと、次の行は外す。Markdown: 区切り線、下線の見出し (setext) の下線の行と文の行、
+ * HTML のブロックらしい行 (<)、折りたたみなどの囲み (:::)、リンクと脚注の定義 ([x]:)。
+ * Wiki 記法: 整形済み (行頭の空白)、定義の箇条書き (:)、見出し (*)、表 (| と CSV の ,)、~ の行、
+ * { で始まる行と { で複数行を開く行 (&pre{ など。記号を付けると囲みが項目の外に出る)、
+ * 区切り線 (====)、コメント (// /*)。
  */
 function autoIndentIsParagraphLine(lines, index, notation) {
     var line = lines[index];
@@ -4252,9 +4280,11 @@ function autoIndentIsParagraphLine(lines, index, notation) {
     if(p.isList || p.isQuote)
 	return false;
     if(notation === 'wiki')
-	return !/^([ \t:*|~{]|={4,}|\/\/|\/\*)/.test(line);
+	return !/^([ \t:*|,~{]|={4,}|\/\/|\/\*)/.test(line) && autoIndentWikiBraceStep(line, 0) === 0;
     var rest = line.slice(p.indent.length);
-    return !/^([-*_])([ \t]*\1){2,}[ \t]*$/.test(rest) && !/^=+[ \t]*$/.test(rest) &&
+    var next = index + 1 < lines.length ? lines[index + 1] : '';
+    return !/^([-*_])([ \t]*\1){2,}[ \t]*$/.test(rest) && !/^(=+|-+)[ \t]*$/.test(rest) &&
+	!/^ {0,3}(=+|-+)[ \t]*$/.test(next) &&
 	!/^</.test(rest) && !/^:::/.test(rest) && !/^\[[^\]]+\]:/.test(rest);
 }
 
@@ -4315,10 +4345,12 @@ function autoIndentShift(text, start, end, notation, direction) {
 	return autoIndentReplaceLines(text, lines, lineStarts, first, lastLine, shifted, start, end);
     }
 
-    /* 2. コードの行 */
-    if(autoIndentCodeFloor(lines, startLine, notation) >= 0)
-	return autoIndentShiftCode(text, lines, lineStarts, start, end, startLine, endLine, notation, direction) ||
-	    swallow;
+    /* 2. コードの行 (選択がコードの行を含めば、そのコードの行だけを動かす) */
+    for(i = startLine; i <= endLine; i++) {
+	if(autoIndentCodeFloor(lines, i, notation) >= 0)
+	    return autoIndentShiftCode(text, lines, lineStarts, start, end, startLine, endLine, notation, direction) ||
+		swallow;
+    }
 
     var line = lines[startLine];
     var lineStart = lineStarts[startLine];
@@ -4502,12 +4534,21 @@ Element.prototype.autoIndentSetup = function() {
     textarea.observe('keydown', function(event) {
 	autoIndentKeydown(textarea, event);
     });
-    /* Esc → Tab の準備は、クリックしたときと欄から離れたときに取り消す */
+    /*
+     * Esc → Tab の準備と、部分編集の Esc の 1 回目は、クリックしたとき・欄から離れたとき・
+     * キーを使わずに書き換えたとき (右クリックの貼り付け、ドラッグで落とす) に取り消す
+     */
     var cancel = function() {
 	textarea.autoIndentReleased = false;
+	if(textarea.form)
+	    textarea.form.escapeArmed = false;
     };
     textarea.observe('click', cancel);
     textarea.observe('blur', cancel);
+    textarea.observe('input', function() {
+	if(textarea.form)
+	    textarea.form.escapeArmed = false;
+    });
     textarea.observe('focus', function() {
 	autoIndentHint(textarea);
     });

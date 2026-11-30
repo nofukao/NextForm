@@ -212,5 +212,25 @@ var CASES = [
     ['md-tab-blank',           'markdown', 'Tab',   'a\n‸', 'swallow'],
     ['md-tab-hr',              'markdown', 'Tab',   'a\n\n---‸', 'swallow'],
     ['wiki-tab-deflist',       'wiki', 'Tab',       ':語|説明‸', 'swallow'],
-    ['wiki-tab-quote',         'wiki', 'Tab',       '>a‸', 'swallow']
+    ['wiki-tab-quote',         'wiki', 'Tab',       '>a‸', 'swallow'],
+
+    /* §11 の最終レビューで見つかったもの */
+    /* コードブロックの境目の行は Tab で動かさない (片方だけ 4 桁下げると、後ろが全部コードになる) */
+    ['md-tab-fence-closer-sel','markdown', 'Tab',   '```\n⟦print(1)\n```⟧\n\n## 次\n本文', '```\n⟦    print(1)\n```⟧\n\n## 次\n本文'],
+    ['md-tab-fence-whole-sel', 'markdown', 'Tab',   '⟦```\nx\n```⟧', '⟦```\n    x\n```⟧'],
+    ['md-tab-fence-opener',    'markdown', 'Tab',   '段落\n\n‸```\nprint(1)\n```', 'swallow'],
+    ['md-tab-fence-opener-end','markdown', 'Tab',   '```‸\nx\n```', 'swallow'],
+    ['md-stab-fence-edge',     'markdown', 'S-Tab', '- a\n  ```‸\n  x\n  ```', 'swallow'],
+    /* Wiki 記法の CSV の表の行 (行頭が ,) は項目にしない */
+    ['wiki-tab-csv',           'wiki', 'Tab',       ',名前,値‸\n,a,1', 'swallow'],
+    /* { で複数行を開く行は項目にしない。いちばん外の Shift+Tab で意味が変わるなら何もしない */
+    ['wiki-tab-pre-block',     'wiki', 'Tab',       '&pre{‸\n code\n}', 'swallow'],
+    ['wiki-stab-top-brace',    'wiki', 'S-Tab',     '-{パスタは‸\nおいしい}', 'swallow'],
+    ['wiki-stab-top-dash',     'wiki', 'S-Tab',     '- -5度‸', 'swallow'],
+    ['wiki-stab-top-star',     'wiki', 'S-Tab',     '-*a‸', 'swallow'],
+    ['md-stab-top-heading',    'markdown', 'S-Tab', '- # x‸', 'swallow'],
+    ['md-stab-top-nested',     'markdown', 'S-Tab', '- - x‸', 'swallow'],
+    /* 下線の見出し (setext) の文の行と下線の行は項目にしない */
+    ['md-tab-setext-text',     'markdown', 'Tab',   '見出し‸\n===', 'swallow'],
+    ['md-tab-setext-dash',     'markdown', 'Tab',   '見出し\n--‸', 'swallow']
 ];
