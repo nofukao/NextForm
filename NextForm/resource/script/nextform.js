@@ -33,7 +33,7 @@ var config = {
     'autoIndentEnable': {
 	'type': 'boolean',
 	'default': 'true',
-	'description': 'Continue lists by Enter and nest them by Tab'
+	'description': 'Assist formatting with Enter and Tab'
     },
     'editDobuleClick': {
 	'type': 'boolean',
@@ -352,10 +352,7 @@ function wikiEditSetup() {
 	element.wikiRefPageObserve();
     });
 
-    $(document).observe('keydown', function(event) {
-	if(event.keyCode == 27)
-	    wikiEditReset();
-    }); 
+    $(document).observe('keydown', wikiEditEscape);
 
     if(location.href.match(/action=edit\b/) && !cookieGet('partial_edit_info')) {
 	/*
@@ -1693,6 +1690,26 @@ function wikiHelperCompletionWindowClose() {
     //document.body.style.overflow = '';
     wikiHelperCompletionIsForce = false;
     wikiHelperCompletionEnableTemporary = false;
+}
+
+/*
+ * Esc で部分編集の欄を閉じる。書きかけ (欄を開いたときの本文 originalValue と今の本文が違う)
+ * があるときは、1 回目では閉じずに案内を出し、続けてもう一度押したら捨てて閉じる。1 回目の
+ * あとの Tab は欄の外へ移る (autoIndentKeydown())。確認の窓は出さない (Esc → Tab と打つ途中で
+ * 割り込み、Tab と Enter が窓のボタンに当たるため)。書きかけを守る直しなので、個人設定と
+ * 関係なく効く。originalValue の無い欄 (一覧・タグの編集、参照ページの差し込み) は今までどおり。
+ */
+function wikiEditEscape(event) {
+    if(event.keyCode != 27 || event.isComposing)
+	return;
+    var textarea = editingForm ? editingForm.textarea : null;
+    if(textarea && textarea.originalValue !== undefined && textarea.value !== textarea.originalValue &&
+       !editingForm.escapeArmed) {
+	editingForm.escapeArmed = true;
+	messagesAdd('info', l('Press Tab to leave the edit box, or Esc again to discard the changes and close it.'));
+	return;
+    }
+    wikiEditReset();
 }
 
 function wikiEditReset() {
@@ -4358,12 +4375,12 @@ function autoIndentShift(text, start, end, notation, direction) {
 /*
  * ここから下はキーの入口 (DOM に触る)。
  *
- * 部分編集で効かせるのは、行頭から始まる塊を開いた欄だけ。表のセル (TD・TH・TR)、
+ * 部分編集で効かせるのは、行頭から始まる塊を開いた欄だけ (表の 1 行 TR は行頭の | から始まる)。表のセル (TD・TH)、
  * 定義の箇条書きの語と説明 (DT・DD)、テンプレートの値などの文中の要素 (SPAN など) は
  * 行の途中から切り出すので外す (「-5度」のような値を箇条書きと取り違えないように)。
  */
 var AUTO_INDENT_BLOCK_TAGS = ['SECTION', 'ARTICLE', 'DIV', 'P', 'LI', 'UL', 'OL', 'PRE', 'BLOCKQUOTE',
-			      'TABLE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'DETAILS', 'DL', 'FIGURE'];
+			      'TABLE', 'TR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'DETAILS', 'DL', 'FIGURE'];
 
 /*
  * 欄の記法 ('markdown' / 'wiki')。効かせない欄なら null。キーを押したときに見る
@@ -4413,6 +4430,27 @@ function autoIndentApply(textarea, edit) {
 }
 
 function autoIndentKeydown(textarea, event) {
+    var key = event.key || ({13: 'Enter', 9: 'Tab', 27: 'Escape'})[event.keyCode] || '';
+    /* Shift などを単独で押したのは数えない (Esc のあとの Shift+Tab で前の欄へ移れるように) */
+    if(key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta')
+	return;
+    var isEscape = key === 'Escape' || key === 'Esc';
+    /* 部分編集の Esc の 1 回目のあとにほかのキーを押したら、次の Esc はまた 1 回目 (wikiEditEscape()) */
+    if(!isEscape && textarea.form)
+	textarea.form.escapeArmed = false;
+    if(isEscape) {
+	/*
+	 * Esc → Tab で欄の外へ (spec §11.2)。補完の窓を閉じた Esc (補完が先に使う) と、
+	 * 日本語入力の変換を取り消す Esc では準備しない
+	 */
+	textarea.autoIndentReleased = !event.defaultPrevented && !event.isComposing && event.keyCode != 229;
+	return;
+    }
+    var released = textarea.autoIndentReleased;
+    textarea.autoIndentReleased = false;
+    if(released && key === 'Tab')
+	return;
+
     if(configGet('autoIndentEnable') != 'true')
 	return;
     /* 補完の窓が Enter を使ったとき */
@@ -4423,7 +4461,6 @@ function autoIndentKeydown(textarea, event) {
 	return;
     if(event.ctrlKey || event.altKey || event.metaKey)
 	return;
-    var key = event.key || (event.keyCode == 13 ? 'Enter' : (event.keyCode == 9 ? 'Tab' : ''));
     if(key !== 'Enter' && key !== 'Tab')
 	return;
     /* Shift+Enter はふつうの改行 (続けたくないときの逃げ道) */
@@ -4445,7 +4482,18 @@ function autoIndentKeydown(textarea, event) {
     autoIndentApply(textarea, edit);
 }
 
-/* 編集欄に Enter / Tab の処理を付ける。何度呼んでも 1 回だけ付く */
+/*
+ * 最初の 1 回だけ、Tab の使い方と欄の外への出方を案内する (クッキー tab_info。ダブルクリックの
+ * 案内 partial_edit_info と同じ仕組み)。Tab を横取りしない欄と、個人設定で切ったときは出さない。
+ */
+function autoIndentHint(textarea) {
+    if(cookieGet('tab_info') || configGet('autoIndentEnable') != 'true' || autoIndentNotation(textarea) === null)
+	return;
+    messagesAdd('info', l('In the edit box, Tab works on lists, tables, headings and code. To leave the box, press Esc and then Tab.'));
+    cookieSetLong('tab_info', 'true');
+}
+
+/* 編集欄に Enter / Tab / Esc の処理を付ける。何度呼んでも 1 回だけ付く */
 Element.prototype.autoIndentSetup = function() {
     var textarea = this;
     if(textarea.autoIndentObserved)
@@ -4453,6 +4501,15 @@ Element.prototype.autoIndentSetup = function() {
     textarea.autoIndentObserved = true;
     textarea.observe('keydown', function(event) {
 	autoIndentKeydown(textarea, event);
+    });
+    /* Esc → Tab の準備は、クリックしたときと欄から離れたときに取り消す */
+    var cancel = function() {
+	textarea.autoIndentReleased = false;
+    };
+    textarea.observe('click', cancel);
+    textarea.observe('blur', cancel);
+    textarea.observe('focus', function() {
+	autoIndentHint(textarea);
     });
 }
 
@@ -4524,7 +4581,11 @@ var LANGUAGE = {
 
 	'Editing preferences (saved in the browser)': '編集設定 (ブラウザに保存されます)',
 	'Enable wiki notation completion': 'Wiki記法の補完機能を使用する',
-	'Continue lists by Enter and nest them by Tab': 'Enterで箇条書きを続け，Tabで入れ子にする',
+	'Assist formatting with Enter and Tab': 'EnterとTabで書式を補助する',
+	'Press Tab to leave the edit box, or Esc again to discard the changes and close it.':
+	'Tabで欄の外へ移ります．もう一度Escを押すと変更を捨てて閉じます．',
+	'In the edit box, Tab works on lists, tables, headings and code. To leave the box, press Esc and then Tab.':
+	'編集欄のTabは，箇条書き・表・見出し・コードに使います．欄の外へ移るには，Escを押してからTabを押します．',
 	'Edit by double click': 'ダブルクリックで編集',
 	'Edit by Alt+click': 'Alt+クリックで編集',
 	'Edit by Control+click': 'Control+クリックで編集',

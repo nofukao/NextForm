@@ -137,9 +137,11 @@ function editorState(textarea) {
 }
 
 /*
- * keydown を送り、defaultPrevented を返す。key は 'Enter' | 'Tab' | 'S-Tab'。
+ * keydown を送り、defaultPrevented を返す。key は 'Enter' | 'Tab' | 'S-Tab' | 'Escape' | 'Shift' | 1 文字。
  * keyCode は初期化の辞書では付けられないので defineProperty で付ける。
  */
+var EDITOR_KEY_CODES = {Enter: 13, Tab: 9, Escape: 27, Shift: 16};
+
 function editorKey(textarea, key, options, type) {
     options = options || {};
     var name = key === 'S-Tab' ? 'Tab' : key;
@@ -147,7 +149,8 @@ function editorKey(textarea, key, options, type) {
 	key: name, bubbles: true, cancelable: true,
 	shiftKey: key === 'S-Tab' || !!options.shiftKey, ctrlKey: !!options.ctrlKey,
 	altKey: !!options.altKey, metaKey: !!options.metaKey, isComposing: !!options.isComposing});
-    var keyCode = options.keyCode !== undefined ? options.keyCode : (name === 'Enter' ? 13 : 9);
+    var keyCode = options.keyCode !== undefined ? options.keyCode :
+	(EDITOR_KEY_CODES[name] !== undefined ? EDITOR_KEY_CODES[name] : name.toUpperCase().charCodeAt(0));
     Object.defineProperty(event, 'keyCode', {get: function() { return keyCode; }});
     textarea.dispatchEvent(event);
     return event.defaultPrevented;
@@ -242,7 +245,7 @@ editorE2E('e2e-no-type', 'text_edit', '- a‸', 'Enter', {}, null, {prevented: f
 editorE2E('e2e-late-class', 'text_edit', '-a‸', 'Enter', {}, {
     after: function(textarea) { textarea.parentNode.className += ' type_wiki'; }
 }, {prevented: true, after: '-a\n-‸'});
-['TD', 'TH', 'TR', 'DT', 'DD', 'SPAN'].forEach(function(tag) {
+['TD', 'TH', 'DT', 'DD', 'SPAN'].forEach(function(tag) {
     editorE2E('e2e-edit-element-' + tag.toLowerCase(), EDITOR_MD, '- a‸', 'Enter', {}, {
 	before: function(textarea) { textarea.parentNode.editElement = document.createElement(tag); }
     }, {prevented: false});
@@ -320,6 +323,170 @@ E2E_CASES.push({name: 'e2e-completion-stale', run: function() {
 	return {ok: !editorCompletionVisible(), detail: '自動で書き換えたあとも補完の窓が残った'};
     } finally {
 	wikiHelperCompletionWindowClose();
+	editorRemove(textarea);
+    }
+}});
+
+/* ---- Tab の役割の見直し (spec §11) ---- */
+
+/* 表の 1 行 (TR) を開いた部分編集の欄でも、セルを移る */
+editorE2E('e2e-edit-element-tr', EDITOR_WIKI, '|a‸|b|', 'Tab', {}, {
+    before: function(textarea) { textarea.parentNode.editElement = document.createElement('TR'); }
+}, {prevented: true, after: '|a|⟦b⟧|'});
+
+/* 個人設定の文言 */
+E2E_CASES.push({name: 'e2e-config-label', run: function() {
+    var description = config['autoIndentEnable']['description'];
+    return {ok: description === 'Assist formatting with Enter and Tab' &&
+	    LANGUAGE['ja'][description] === 'EnterとTabで書式を補助する',
+	    detail: JSON.stringify(description)};
+}});
+
+/*
+ * キーを順に送り、最後のキーの defaultPrevented と、そのあとの本文を確かめる。
+ * keys は [キー, options] の並び (キーが 'click' ならクリックを送る)。
+ */
+function editorSequence(name, formClass, before, keys, expect, prepare) {
+    E2E_CASES.push({name: name, run: function() {
+	var textarea = editorMakeTextarea(formClass);
+	try {
+	    if(prepare && prepare.before)
+		prepare.before(textarea);
+	    textarea.autoIndentSetup();
+	    editorSetState(textarea, editorParse(before));
+	    if(prepare && prepare.after)
+		prepare.after(textarea);
+	    var prevented = null;
+	    for(var i = 0; i < keys.length; i++) {
+		if(keys[i][0] === 'click')
+		    textarea.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+		else
+		    prevented = editorKey(textarea, keys[i][0], keys[i][1] || {}, keys[i][2]);
+	    }
+	    if(prevented !== expect.prevented)
+		return {ok: false, detail: '最後のキーの defaultPrevented が ' + prevented};
+	    if(textarea.value !== editorParse(expect.after).text)
+		return {ok: false, detail: '本文 ' + JSON.stringify(textarea.value)};
+	    return {ok: true};
+	} finally {
+	    if(prepare && prepare.cleanup)
+		prepare.cleanup(textarea);
+	    editorRemove(textarea);
+	}
+    }});
+}
+
+/* Esc を押してから Tab で欄の外へ (Tab を横取りしない) */
+editorSequence('e2e-esc-tab', EDITOR_MD, '- a\n- b‸', [['Escape'], ['Tab']],
+	       {prevented: false, after: '- a\n- b'});
+editorSequence('e2e-esc-stab', EDITOR_MD, '- a\n  - b‸', [['Escape'], ['Shift', {shiftKey: true}], ['S-Tab']],
+	       {prevented: false, after: '- a\n  - b'});
+/* Esc とのあいだにほかのキーやクリックを挟んだら、Tab はふつうに働く */
+editorSequence('e2e-esc-other-tab', EDITOR_MD, '- a\n- b‸', [['Escape'], ['a'], ['Tab']],
+	       {prevented: true, after: '- a\n  - b'});
+editorSequence('e2e-esc-click-tab', EDITOR_MD, '- a\n- b‸', [['Escape'], ['click'], ['Tab']],
+	       {prevented: true, after: '- a\n  - b'});
+/* 変換を取り消す Esc では外へ出る準備をしない */
+editorSequence('e2e-esc-composing', EDITOR_MD, '- a\n- b‸', [['Escape', {isComposing: true}], ['Tab']],
+	       {prevented: true, after: '- a\n  - b'});
+/* 補完の窓を閉じた Esc でも外へ出る準備をしない */
+editorSequence('e2e-esc-completion', EDITOR_WIKI, '-x\n-‸', [['Enter', {}, 'keyup'], ['Escape'], ['Tab']],
+	       {prevented: true, after: '-x\n--'}, {
+		   before: function(textarea) { textarea.wikiHelperCompletionSetup(); },
+		   after: function() { wikiHelperInfo = EDITOR_HELPER_INFO; },
+		   cleanup: function() { wikiHelperCompletionWindowClose(); }
+	       });
+
+/* 部分編集の欄 (editingForm) を作る。originalValue は欄を開いたときの本文 */
+function editorPartialForm(original, value) {
+    var textarea = editorMakeTextarea(EDITOR_MD);
+    var form = textarea.parentNode;
+    form.textarea = textarea;
+    textarea.autoIndentSetup();
+    textarea.originalValue = original;
+    textarea.value = value;
+    editingForm = form;
+    return form;
+}
+
+function editorPartialCleanup(form) {
+    if(form.parentNode)
+	form.parentNode.removeChild(form);
+    editingForm = null;
+}
+
+var EDITOR_ESC = {keyCode: 27, key: 'Escape', defaultPrevented: false, isComposing: false};
+
+/* 書きかけがあれば、1 回目の Esc では閉じず、2 回目で閉じる */
+E2E_CASES.push({name: 'e2e-esc-partial-changed', run: function() {
+    var form = editorPartialForm('a', 'ab');
+    try {
+	wikiEditEscape(EDITOR_ESC);
+	var open = editingForm === form && !!form.parentNode;
+	wikiEditEscape(EDITOR_ESC);
+	var closed = editingForm === null && !form.parentNode;
+	return {ok: open && closed, detail: '1 回目のあと開いている ' + open + ' / 2 回目で閉じた ' + closed};
+    } finally {
+	editorPartialCleanup(form);
+    }
+}});
+/* 書きかけが無ければ、今までどおり 1 回で閉じる */
+E2E_CASES.push({name: 'e2e-esc-partial-unchanged', run: function() {
+    var form = editorPartialForm('a', 'a');
+    try {
+	wikiEditEscape(EDITOR_ESC);
+	return {ok: editingForm === null && !form.parentNode, detail: '1 回で閉じなかった'};
+    } finally {
+	editorPartialCleanup(form);
+    }
+}});
+/* 1 回目の Esc のあとに文字を打ったら、次の Esc はまた 1 回目として扱う */
+E2E_CASES.push({name: 'e2e-esc-partial-typing', run: function() {
+    var form = editorPartialForm('a', 'ab');
+    try {
+	wikiEditEscape(EDITOR_ESC);
+	editorKey(form.textarea, 'a');
+	wikiEditEscape(EDITOR_ESC);
+	var open = editingForm === form && !!form.parentNode;
+	wikiEditEscape(EDITOR_ESC);
+	var closed = editingForm === null;
+	return {ok: open && closed, detail: '打ったあとの Esc で開いている ' + open + ' / 次で閉じた ' + closed};
+    } finally {
+	editorPartialCleanup(form);
+    }
+}});
+/* 書きかけがあっても、Esc → Tab なら欄は閉じずに外へ移る (確認の窓も出ない) */
+E2E_CASES.push({name: 'e2e-esc-partial-tab', run: function() {
+    var form = editorPartialForm('- a', '- a\n- b');
+    try {
+	form.textarea.focus();
+	form.textarea.setSelectionRange(7, 7);
+	editorKey(form.textarea, 'Escape');
+	var prevented = editorKey(form.textarea, 'Tab');
+	var open = editingForm === form && !!form.parentNode;
+	return {ok: open && !prevented, detail: '開いている ' + open + ' / Tab の defaultPrevented ' + prevented};
+    } finally {
+	editorPartialCleanup(form);
+    }
+}});
+
+/* 最初の 1 回だけ、欄にフォーカスしたときに Tab の使い方の案内を出す */
+E2E_CASES.push({name: 'e2e-tab-hint', run: function() {
+    document.cookie = 'nextform_tab_info=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    lastMessage = null;
+    var textarea = editorMakeTextarea(EDITOR_MD);
+    try {
+	textarea.autoIndentSetup();
+	var list = document.querySelector('ul.messages');
+	var before = list.children.length;
+	textarea.dispatchEvent(new FocusEvent('focus'));
+	var once = list.children.length;
+	lastMessage = null;
+	textarea.dispatchEvent(new FocusEvent('focus'));
+	var twice = list.children.length;
+	return {ok: once === before + 1 && twice === once,
+		detail: '案内の数 ' + before + ' → ' + once + ' → ' + twice};
+    } finally {
 	editorRemove(textarea);
     }
 }});
