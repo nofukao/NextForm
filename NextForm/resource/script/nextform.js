@@ -3253,6 +3253,311 @@ function urlPathEncode(pagename) {
 
 var DAYOFWEEKS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+/*
+ * オートインデント (docs/development/design-editor-autoindent.md)。
+ *
+ * 編集欄で Enter を押すと箇条書きが続き、Tab / Shift+Tab で入れ子になる。
+ * ここから下の autoIndent* のうち DOM に触らないものは、本文 (文字列) と選択の位置
+ * (UTF-16 の位置。textarea の selectionStart と同じ数え方) だけを受け取り、
+ * 置き換え {from, to, text, selectionStart, selectionEnd} か null (横取りしない) を返す。
+ * 将来ほかのエディタ (CodeMirror など) に移るときも同じ関数を呼べるよう、
+ * prototype.js の機能にも、ES5 に無い文字列の関数 (repeat・startsWith) にも頼らない。
+ *
+ * 字下げとして扱うのは半角スペースとタブだけ (全角スペースは段落の文字)。
+ * タブは CommonMark と同じく 4 桁ごとの位置で数え、入れるのは半角スペースだけ。
+ */
+
+/* 行頭の空白の桁数。タブは次の 4 の倍数の桁まで進む */
+function autoIndentColumns(whitespace) {
+    var columns = 0;
+    for(var i = 0; i < whitespace.length; i++) {
+	if(whitespace.charAt(i) === '\t')
+	    columns += 4 - columns % 4;
+	else
+	    columns++;
+    }
+    return columns;
+}
+
+/* 半角スペース n 個 */
+function autoIndentSpaces(n) {
+    var spaces = '';
+    for(var i = 0; i < n; i++)
+	spaces += ' ';
+    return spaces;
+}
+
+function autoIndentIsBlank(line) {
+    return /^[ \t]*$/.test(line);
+}
+
+/*
+ * 1 行を行頭の記号ごとに分ける。
+ *
+ *   quote    引用の印 (Markdown の「> 」の並び。前の空白を含む)
+ *   indent   引用のあと、記号の前の空白
+ *   marker   箇条書きの記号 (Markdown は - * +、番号つきなら null)
+ *   number   番号つきの番号 (番号なしなら null)
+ *   delim    番号のあとの . か )
+ *   space    記号のあとの空白 (Markdown では 1 つ以上が必須)
+ *   check    チェックボックス ([ ] / [x] と、そのあとの空白)
+ *   content  残りの中身
+ *   isList   箇条書きの項目か
+ *   isQuote  引用の中か
+ *
+ * 区切り線 (--- * * * - - -) は箇条書きと見ない。段落の途中の番号 (1. 以外) は
+ * 前の行を見ないと分からないので、autoIndentParseAt() が見る。
+ */
+function autoIndentParseLine(line, notation) {
+    var result = {quote: '', indent: '', marker: null, number: null, delim: '', space: '',
+		  check: '', content: '', isList: false, isQuote: false};
+    var rest = line;
+    var m = /^((?:[ \t]*>[ \t]?)*)/.exec(rest);
+    result.quote = m[1];
+    result.isQuote = result.quote !== '';
+    rest = rest.slice(result.quote.length);
+    m = /^[ \t]*/.exec(rest);
+    result.indent = m[0];
+    rest = rest.slice(result.indent.length);
+    result.content = rest;
+
+    if(/^([-*_])([ \t]*\1){2,}[ \t]*$/.test(rest))
+	return result;
+    m = /^(?:([-*+])|(\d{1,9})([.)]))([ \t]+)(.*)$/.exec(rest);
+    if(!m)
+	return result;
+    result.isList = true;
+    if(m[1]) {
+	result.marker = m[1];
+    } else {
+	result.number = parseInt(m[2], 10);
+	result.delim = m[3];
+    }
+    result.space = m[4];
+    rest = m[5];
+    m = /^(\[[ xX]\](?:[ \t]+|$))(.*)$/.exec(rest);
+    if(m) {
+	result.check = m[1];
+	rest = m[2];
+    }
+    result.content = rest;
+    return result;
+}
+
+/*
+ * lines[index] を分ける。段落の途中に書いた 1. 以外の番号 (「2024. 年」など) は、
+ * CommonMark では段落の続きなので箇条書きと見ない。前の行が空行・箇条書きの項目・
+ * 字下げのある行 (項目の続き) のどれかなら箇条書き。
+ */
+function autoIndentParseAt(lines, index, notation) {
+    var p = autoIndentParseLine(lines[index], notation);
+    if(p.isList && p.number !== null && p.number !== 1 && index > 0) {
+	var previous = lines[index - 1];
+	if(!autoIndentIsBlank(previous)) {
+	    var pp = autoIndentParseLine(previous, notation);
+	    if(!pp.isList && pp.indent === '') {
+		p.isList = false;
+		p.content = lines[index].slice(p.quote.length + p.indent.length);
+	    }
+	}
+    }
+    return p;
+}
+
+/* 箇条書きの項目の記号から中身の前まで (記号・空白・チェックボックス) */
+function autoIndentMarkerText(p) {
+    return (p.number !== null ? p.number + p.delim : p.marker) + p.space + p.check;
+}
+
+/* コードブロックの境目の行 (``` か ~~~ が 3 つ以上) */
+function autoIndentFence(line) {
+    var m = /^[ \t>]*(`{3,}|~{3,})(.*)$/.exec(line);
+    if(!m)
+	return null;
+    return {mark: m[1].charAt(0), length: m[1].length, rest: m[2]};
+}
+
+/*
+ * 位置 position が、記号を足してはいけない所 ('code') の中か。
+ *   Markdown: コードブロックの中、フロントマター (本文の 1 行目の --- から、閉じる --- か ... まで) の中
+ * 見るのは position の行より前の行。
+ */
+function autoIndentRegion(text, position, notation) {
+    var lineStart = text.lastIndexOf('\n', position - 1) + 1;
+    var before = text.slice(0, lineStart);
+    if(before === '')
+	return null;
+    var lines = before.split('\n');
+    lines.pop(); /* 最後は行の頭の手前の空文字 */
+    var index = lines.length; /* position の行の番号 */
+    var i = 0;
+
+    if(/^---[ \t]*$/.test(lines[0])) {
+	var all = text.split('\n');
+	for(var c = 1; c < all.length; c++) {
+	    if(/^(---|\.\.\.)[ \t]*$/.test(all[c]))
+		break;
+	}
+	if(c < all.length) {
+	    if(index < c)
+		return 'code';
+	    i = c + 1;
+	}
+    }
+
+    var fence = null;
+    for(; i < lines.length; i++) {
+	var f = autoIndentFence(lines[i]);
+	if(!f)
+	    continue;
+	if(fence === null) {
+	    fence = f;
+	} else if(f.mark === fence.mark && f.length >= fence.length && autoIndentIsBlank(f.rest)) {
+	    fence = null;
+	}
+    }
+    return fence !== null ? 'code' : null;
+}
+
+/* 項目の深さ (Markdown は記号の前の空白の桁数) */
+function autoIndentDepth(p, notation) {
+    return autoIndentColumns(p.indent);
+}
+
+/*
+ * 探すのをやめる行か。字下げの無い、箇条書きでない行 (見出し・段落) と、
+ * コードブロックの境目の行は、箇条書きを終わらせる。
+ */
+function autoIndentIsBoundary(line, p, notation) {
+    if(autoIndentFence(line))
+	return true;
+    return !p.isList && p.indent === '' && !p.isQuote;
+}
+
+/*
+ * lines[index] の項目の親 (上へたどって最初に見つかる、今より浅い項目) の行の番号。
+ * 空行と、今と同じか深い行は飛ばす。無ければ -1。
+ */
+function autoIndentFindParent(lines, index, notation) {
+    var depth = autoIndentDepth(autoIndentParseAt(lines, index, notation), notation);
+    for(var i = index - 1; i >= 0; i--) {
+	if(autoIndentIsBlank(lines[i]))
+	    continue;
+	var p = autoIndentParseAt(lines, i, notation);
+	if(autoIndentIsBoundary(lines[i], p, notation))
+	    return -1;
+	if(p.isList && autoIndentDepth(p, notation) < depth)
+	    return i;
+    }
+    return -1;
+}
+
+/*
+ * lines[index] より上で、深さ depth の直前の項目の行の番号。それより浅い項目
+ * (親の外) か、箇条書きを終わらせる行まで来たら -1。
+ */
+function autoIndentPreviousAtDepth(lines, index, depth, notation) {
+    for(var i = index - 1; i >= 0; i--) {
+	if(autoIndentIsBlank(lines[i]))
+	    continue;
+	var p = autoIndentParseAt(lines, i, notation);
+	if(autoIndentIsBoundary(lines[i], p, notation))
+	    return -1;
+	if(!p.isList)
+	    continue;
+	var d = autoIndentDepth(p, notation);
+	if(d === depth)
+	    return i;
+	if(d < depth)
+	    return -1;
+    }
+    return -1;
+}
+
+/*
+ * 深さを変えた項目の記号。移った先の直前の項目 (template) があればその記号に
+ * 合わせ (番号つきなら番号 +1)、無ければ自分の記号 (番号つきなら 1 から)。
+ * CommonMark では、同じ深さでも記号が違うと別の箇条書きに分かれるため。
+ */
+function autoIndentAdoptMarker(p, template) {
+    var q = {marker: p.marker, number: p.number, delim: p.delim, space: p.space, check: p.check};
+    if(template) {
+	q.marker = template.marker;
+	q.number = template.number !== null ? template.number + 1 : null;
+	q.delim = template.delim;
+    } else if(q.number !== null) {
+	q.number = 1;
+    }
+    return q;
+}
+
+function autoIndentEdit(from, to, text, selectionStart, selectionEnd) {
+    return {from: from, to: to, text: text, selectionStart: selectionStart,
+	    selectionEnd: (selectionEnd === undefined ? selectionStart : selectionEnd)};
+}
+
+/*
+ * Enter を押したときの置き換え (今までどおりの改行でよいときは null)。
+ */
+function autoIndentNewline(text, start, end, notation) {
+    if(start !== end || notation !== 'markdown')
+	return null;
+    var lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    var lineEnd = text.indexOf('\n', start);
+    if(lineEnd < 0)
+	lineEnd = text.length;
+    var line = text.slice(lineStart, lineEnd);
+    var column = start - lineStart;
+    if(autoIndentIsBlank(line))
+	return null;
+
+    var lines = text.split('\n');
+    var index = text.slice(0, lineStart).split('\n').length - 1;
+    var leading = /^[ \t]*/.exec(line)[0];
+
+    /* コードブロックとフロントマターの中では字下げだけ保つ */
+    if(autoIndentRegion(text, start, notation) === 'code') {
+	if(leading === '' || column < leading.length)
+	    return null;
+	var keep = '\n' + autoIndentSpaces(autoIndentColumns(leading));
+	return autoIndentEdit(start, start, keep, start + keep.length);
+    }
+
+    var p = autoIndentParseAt(lines, index, notation);
+    var prefixLength = p.quote.length + p.indent.length + (p.isList ? autoIndentMarkerText(p).length : 0);
+    if(column < prefixLength)
+	return null;
+
+    if(p.isList || p.isQuote) {
+	var replacement;
+	if(autoIndentIsBlank(p.content)) {
+	    /* 中身が空: 親があれば 1 段上げ、無ければ記号を消して抜ける (空行を 1 行入れる) */
+	    var parent = p.isList ? autoIndentFindParent(lines, index, notation) : -1;
+	    if(parent < 0)
+		return autoIndentEdit(lineStart, lineEnd, '\n', lineStart + 1);
+	    var depth = autoIndentDepth(autoIndentParseAt(lines, parent, notation), notation);
+	    var at = autoIndentPreviousAtDepth(lines, index, depth, notation);
+	    var q = autoIndentAdoptMarker(p, at >= 0 ? autoIndentParseAt(lines, at, notation) : null);
+	    replacement = p.quote + autoIndentSpaces(depth) + autoIndentMarkerText(q);
+	    return autoIndentEdit(lineStart, lineEnd, replacement, lineStart + replacement.length);
+	}
+	var next = p.quote + autoIndentSpaces(autoIndentColumns(p.indent));
+	if(p.isList) {
+	    var n = {marker: p.marker, number: (p.number !== null ? p.number + 1 : null), delim: p.delim,
+		     space: p.space, check: (p.check !== '' ? '[ ]' + p.check.slice(3) : '')};
+	    next += autoIndentMarkerText(n);
+	}
+	replacement = '\n' + next;
+	return autoIndentEdit(start, start, replacement, start + replacement.length);
+    }
+
+    /* 箇条書きでない字下げの行は、同じ字下げで改行する */
+    if(leading === '')
+	return null;
+    replacement = '\n' + autoIndentSpaces(autoIndentColumns(leading));
+    return autoIndentEdit(start, start, replacement, start + replacement.length);
+}
+
 var LANGUAGE = {
     'ja' : {
 	'Select all': 'すべて選択',
