@@ -3457,7 +3457,8 @@ function autoIndentWikiBraceStep(line, open) {
 
 /*
  * 行ごとに、記号を足したり項目と見たりしてはいけない行か (コードの行) を表にする。
- * コードの行は {indent: 桁}、ふつうの行は null。
+ * コードの行は {indent: 桁, kind: 種類}、ふつうの行は null。種類は 'front' (フロントマター)、
+ * 'fence' (コードブロック)、'quote' (引用の中のコードブロック)、'brace' (Wiki 記法の {…} の中)。
  *   Markdown: フロントマターの行 (桁 0) と、コードブロックの行 (開きの行の字下げの桁)
  *   Wiki 記法: 閉じていない { の中で始まる行 (-{…} の続き、&pre{…} の中)。項目の続きなので桁 1
  * 字下げのあるコードブロックは項目の中身 (子) で、箇条書きを終わらせない。字下げの無い
@@ -3472,7 +3473,7 @@ function autoIndentCodeMap(lines, notation) {
 	var open = 0;
 	for(i = 0; i < lines.length; i++) {
 	    if(open > 0)
-		map[i] = {indent: 1};
+		map[i] = {indent: 1, kind: 'brace'};
 	    open = autoIndentWikiBraceStep(lines[i], open);
 	}
 	return map;
@@ -3485,22 +3486,24 @@ function autoIndentCodeMap(lines, notation) {
 	}
 	if(c < lines.length) {
 	    for(var k = 0; k <= c; k++)
-		map[k] = {indent: 0};
+		map[k] = {indent: 0, kind: 'front'};
 	    i = c + 1;
 	}
     }
     var fence = null;
     var fenceIndent = 0;
+    var fenceKind = 'fence';
     for(; i < lines.length; i++) {
 	var f = autoIndentFence(lines[i]);
 	if(fence === null) {
 	    if(f) {
 		fence = f;
 		fenceIndent = autoIndentColumns(/^[ \t]*/.exec(lines[i])[0]);
-		map[i] = {indent: fenceIndent};
+		fenceKind = /^[ \t]*>/.test(lines[i]) ? 'quote' : 'fence';
+		map[i] = {indent: fenceIndent, kind: fenceKind};
 	    }
 	} else {
-	    map[i] = {indent: fenceIndent};
+	    map[i] = {indent: fenceIndent, kind: fenceKind};
 	    if(f && f.mark === fence.mark && f.length >= fence.length && autoIndentIsBlank(f.rest))
 		fence = null;
 	}
@@ -3883,7 +3886,7 @@ function autoIndentShiftMarkdown(lines, first, endLine, lastLine, direction) {
     } else {
 	var parent = autoIndentFindParent(lines, first, notation);
 	if(parent < 0)
-	    return null;
+	    return depth0 === 0 ? autoIndentUnlistMarkdown(lines, first, endLine, lastLine) : null;
 	target = autoIndentDepth(autoIndentParseAt(lines, parent, notation), notation);
     }
     var delta = target - depth0;
@@ -3910,9 +3913,29 @@ function autoIndentShiftMarkdown(lines, first, endLine, lastLine, direction) {
 	    childDelta = autoIndentChildDepth(q, notation, target) - autoIndentChildDepth(p, notation, depth0);
 	} else if(p.isList || (p0.isQuote && p.isQuote)) {
 	    newLines.push(autoIndentRebuildLine(line, autoIndentColumns(p.indent) + childDelta, null, notation));
+	} else if(autoIndentLeadingColumns(line) === 0) {
+	    /* 字下げの無い見出しや段落は箇条書きの外。選択に入っていても動かさない */
+	    newLines.push(line);
 	} else {
 	    newLines.push(autoIndentShiftWhitespace(line, childDelta));
 	}
+    }
+    return newLines;
+}
+
+/*
+ * いちばん外の項目の Shift+Tab: 選んだ範囲の、字下げ 0 の項目の記号 (とチェックボックス) を
+ * 外して段落に戻す (spec §11.1)。ほかの行はそのまま。
+ */
+function autoIndentUnlistMarkdown(lines, first, endLine, lastLine) {
+    var notation = 'markdown';
+    var newLines = [];
+    for(var i = first; i <= lastLine; i++) {
+	var p = autoIndentParseAt(lines, i, notation);
+	if(i <= endLine && !autoIndentCodeAt(lines, i, notation) && p.isList && autoIndentDepth(p, notation) === 0)
+	    newLines.push(p.quote + p.content);
+	else
+	    newLines.push(lines[i]);
     }
     return newLines;
 }
@@ -3931,6 +3954,15 @@ function autoIndentShiftWiki(lines, first, endLine, lastLine, direction) {
     var notation = 'wiki';
     var work = lines.slice(0);
     var depth0 = autoIndentDepth(autoIndentParseAt(work, first, notation), notation);
+    if(direction < 0 && depth0 === 1) {
+	/* いちばん外の項目の Shift+Tab: 記号 (とそのあとの空白) を外して段落に戻す */
+	for(var u = first; u <= endLine; u++) {
+	    var pu = autoIndentCodeAt(work, u, notation) ? null : autoIndentParseAt(work, u, notation);
+	    if(pu && pu.isList && pu.marker.length === 1)
+		work[u] = pu.content;
+	}
+	return work.slice(first, lastLine + 1);
+    }
     var oldSymbol = null;
     var newSymbol = null;
     for(var i = first; i <= lastLine; i++) {
@@ -3976,10 +4008,251 @@ function autoIndentShiftWiki(lines, first, endLine, lastLine, direction) {
 }
 
 /*
- * Tab (direction が 1) / Shift+Tab (-1) を押したときの置き換え。
- * 箇条書きの行 (か、それを含む選択) でなければ null (今までどおり次の欄へ移る)。
- * 箇条書きの行だが動かせないときは、本文を変えずにキーを飲み込む置き換えを返す
- * (次の「保存」ボタンへ移って、続く Enter で保存してしまわないように)。
+ * lines[first..last] を newLines に置き換える置き換え。選択とカーソルは、乗っている行の
+ * 長さの増減の分だけずらす (行頭は行頭のまま)。置き換えた行より後ろの位置は、
+ * 置き換えた範囲の長さの増減の分だけずらす。
+ */
+function autoIndentReplaceLines(text, lines, lineStarts, first, last, newLines, start, end) {
+    var blockStart = lineStarts[first];
+    var blockEnd = lineStarts[last] + lines[last].length;
+    var newText = newLines.join('\n');
+    var map = function(position) {
+	var index = autoIndentLineIndex(text, position);
+	if(index < first)
+	    return position;
+	if(index > last)
+	    return position + newText.length - (blockEnd - blockStart);
+	var column = position - lineStarts[index];
+	var newLine = newLines[index - first];
+	if(column > 0)
+	    column = Math.min(Math.max(0, column + newLine.length - lines[index].length), newLine.length);
+	var result = blockStart;
+	for(var j = first; j < index; j++)
+	    result += newLines[j - first].length + 1;
+	return result + column;
+    };
+    return autoIndentEdit(blockStart, blockEnd, newText, map(start), map(end));
+}
+
+/*
+ * Tab で字下げするコードの行なら、Shift+Tab で戻せる字下げの下限の桁。違えば -1 (spec §11.1)。
+ *   Markdown: コードブロックの行 (引用の中のコードブロックとフロントマターは外す)。
+ *             下限は開きの行の字下げ (項目の中のコードブロックを項目の外へ出さない)
+ *   Wiki 記法: 行頭が半角スペースの行 (整形済み)。下限は 1 (空白を全部消すと、
+ *             「 *ptr」が見出しに、「 -x」が箇条書きに変わる)
+ */
+function autoIndentCodeFloor(lines, index, notation) {
+    if(notation === 'wiki')
+	return lines[index].charAt(0) === ' ' ? 1 : -1;
+    var code = autoIndentCodeAt(lines, index, notation);
+    return (code && code.kind === 'fence') ? code.indent : -1;
+}
+
+/*
+ * コードの行の Tab / Shift+Tab。1 段は 4 桁 (行頭の空白にタブを使っている行ではタブ 1 つ)。
+ * Tab: 選択が無ければカーソルの位置に次の 4 の倍数の桁までの空白を入れ、選択があれば
+ * かかる行をまとめて 1 段下げる。Shift+Tab: かかる行を前の 4 の倍数の桁まで上げる
+ * (下限より浅くしない)。かかる行のうちコードでない行と空行は動かさない。
+ * 何も変わらなければ null。
+ */
+function autoIndentShiftCode(text, lines, lineStarts, start, end, startLine, endLine, notation, direction) {
+    var line = lines[startLine];
+    var leading;
+    if(direction > 0 && start === end) {
+	leading = /^[ \t]*/.exec(line)[0];
+	var insert = leading.indexOf('\t') >= 0 ? '\t' :
+	    autoIndentSpaces(4 - autoIndentColumns(line.slice(0, start - lineStarts[startLine])) % 4);
+	return autoIndentEdit(start, start, insert, start + insert.length);
+    }
+    var newLines = [];
+    var changed = false;
+    for(var i = startLine; i <= endLine; i++) {
+	line = lines[i];
+	var floor = autoIndentCodeFloor(lines, i, notation);
+	if(floor < 0 || autoIndentIsBlank(line)) {
+	    newLines.push(line);
+	    continue;
+	}
+	leading = /^[ \t]*/.exec(line)[0];
+	var columns = autoIndentColumns(leading);
+	var next = line;
+	if(direction > 0) {
+	    next = (leading.indexOf('\t') >= 0 ? '\t' : autoIndentSpaces(4 - columns % 4)) + line;
+	} else if(leading.indexOf('\t') >= 0) {
+	    var tab = leading.indexOf('\t');
+	    var candidate = line.slice(0, tab) + line.slice(tab + 1);
+	    if(autoIndentLeadingColumns(candidate) >= floor)
+		next = candidate;
+	} else {
+	    var target = columns % 4 === 0 ? columns - 4 : columns - columns % 4;
+	    if(target < floor)
+		target = floor;
+	    if(target < columns)
+		next = line.slice(columns - target);
+	}
+	if(next !== line)
+	    changed = true;
+	newLines.push(next);
+    }
+    if(!changed)
+	return null;
+    return autoIndentReplaceLines(text, lines, lineStarts, startLine, endLine, newLines, start, end);
+}
+
+/* 表の行 (行頭の空白のあとが |) */
+function autoIndentIsTableRow(line) {
+    return /^[ \t]*\|/.test(line);
+}
+
+/*
+ * 表の行のセル。[{start, end}] (行の中の位置。end は次の | の位置)。区切りに数えないもの:
+ * 逃がした \| (Markdown) と &| (Wiki 記法)、[[…]] の中の | (NextForm の Markdown では
+ * [[ページ|表示]] が 1 つのセルに収まる)。Wiki 記法の最後の | のあとは書式でセルではない。
+ * Markdown の最後の | のあとに文字があれば、それも 1 つのセル。
+ */
+function autoIndentTableCells(line, notation) {
+    var separators = [];
+    for(var i = 0; i < line.length; i++) {
+	var c = line.charAt(i);
+	if((c === '\\' && notation === 'markdown') || (c === '&' && notation === 'wiki')) {
+	    i++;
+	    continue;
+	}
+	if(c === '[' && line.charAt(i + 1) === '[') {
+	    var close = line.indexOf(']]', i + 2);
+	    if(close >= 0) {
+		i = close + 1;
+		continue;
+	    }
+	}
+	if(c === '|')
+	    separators.push(i);
+    }
+    var cells = [];
+    for(var k = 0; k + 1 < separators.length; k++)
+	cells.push({start: separators[k] + 1, end: separators[k + 1]});
+    var last = separators[separators.length - 1];
+    if(notation === 'markdown' && separators.length > 0 && !autoIndentIsBlank(line.slice(last + 1)))
+	cells.push({start: last + 1, end: line.length});
+    return cells;
+}
+
+/* Markdown の表の区切りの行 (| --- | :---: |) */
+function autoIndentIsDelimiterRow(line, notation) {
+    if(notation !== 'markdown')
+	return false;
+    var cells = autoIndentTableCells(line, notation);
+    if(cells.length === 0)
+	return false;
+    for(var i = 0; i < cells.length; i++) {
+	if(!/^[ \t]*:?-+:?[ \t]*$/.test(line.slice(cells[i].start, cells[i].end)))
+	    return false;
+    }
+    return true;
+}
+
+/* セルの中身 (両端の空白を除く) を選ぶ置き換え。空のセルは中にカーソルを置く */
+function autoIndentSelectCell(lineStart, line, cell, start) {
+    var s = cell.start;
+    var e = cell.end;
+    while(s < e && /[ \t]/.test(line.charAt(s)))
+	s++;
+    while(e > s && /[ \t]/.test(line.charAt(e - 1)))
+	e--;
+    if(s === e)
+	s = e = Math.min(cell.start + 1, cell.end);
+    return autoIndentEdit(start, start, '', lineStart + s, lineStart + e);
+}
+
+/*
+ * 表の行の Tab / Shift+Tab: 次の (前の) セルへ移り、中身を選ぶ。行の端では次の (前の) 行の
+ * 最初の (最後の) セルへ。Markdown の区切りの行はセルとして選ばずに飛ばす。表の外へは
+ * 出ない (null)。
+ */
+function autoIndentTableMove(lines, lineStarts, index, column, direction, notation, start) {
+    var line = lines[index];
+    var cells = autoIndentTableCells(line, notation);
+    var current;
+    if(autoIndentIsDelimiterRow(line, notation)) {
+	current = direction > 0 ? cells.length : -1;
+    } else {
+	current = (cells.length > 0 && column < cells[0].start) ? -1 : cells.length;
+	for(var k = 0; k < cells.length; k++) {
+	    if(column >= cells[k].start && column <= cells[k].end) {
+		current = k;
+		break;
+	    }
+	}
+	var target = current + direction;
+	if(target >= 0 && target < cells.length)
+	    return autoIndentSelectCell(lineStarts[index], line, cells[target], start);
+    }
+    var step = direction > 0 ? 1 : -1;
+    var j = index + step;
+    while(j >= 0 && j < lines.length && autoIndentIsTableRow(lines[j]) && autoIndentIsDelimiterRow(lines[j], notation))
+	j += step;
+    if(j < 0 || j >= lines.length || !autoIndentIsTableRow(lines[j]) || autoIndentCodeAt(lines, j, notation))
+	return null;
+    var other = autoIndentTableCells(lines[j], notation);
+    if(other.length === 0)
+	return null;
+    return autoIndentSelectCell(lineStarts[j], lines[j], other[step > 0 ? 0 : other.length - 1], start);
+}
+
+/*
+ * 見出しの行なら {at: 記号の並びの終わりの位置, count: 記号の数, mark: 記号, max: 上限 (0 は無し)}。
+ *   Markdown: ^ {0,3}#{1,6} のあとが空白か行末 (#タグ・#1・4 桁下げた行は見出しではない)
+ *   Wiki 記法: 行頭の * の並び。*\/ (複数行のコメントの閉じ) は外す (**\/ にするとコメントが
+ *              閉じず、そこから後ろが表示から消える)
+ */
+function autoIndentHeading(line, notation) {
+    var m;
+    if(notation === 'wiki') {
+	m = /^\*+/.exec(line);
+	if(!m || line.charAt(m[0].length) === '/')
+	    return null;
+	return {at: m[0].length, count: m[0].length, mark: '*', max: 0};
+    }
+    m = /^( {0,3})(#{1,6})([ \t]|$)/.exec(line);
+    if(!m)
+	return null;
+    return {at: m[1].length + m[2].length, count: m[2].length, mark: '#', max: 6};
+}
+
+/*
+ * 段落の行か (Tab で箇条書きの項目にする行。spec §11.1)。空行・コードの行・箇条書き・引用・
+ * 表・見出しと、次の行は外す。Markdown: 区切り線、下線の見出しの下線、HTML のブロックらしい行 (<)、
+ * 折りたたみなどの囲み (:::)、リンクと脚注の定義 ([x]:)。Wiki 記法: 整形済み (行頭の空白)、
+ * 定義の箇条書き (:)、見出し (*)、表 (|)、~ の行、{ で始まる行、区切り線 (====)、コメント (// /*)。
+ */
+function autoIndentIsParagraphLine(lines, index, notation) {
+    var line = lines[index];
+    if(autoIndentIsBlank(line) || autoIndentCodeAt(lines, index, notation))
+	return false;
+    if(autoIndentIsTableRow(line) || autoIndentHeading(line, notation))
+	return false;
+    var p = autoIndentParseAt(lines, index, notation);
+    if(p.isList || p.isQuote)
+	return false;
+    if(notation === 'wiki')
+	return !/^([ \t:*|~{]|={4,}|\/\/|\/\*)/.test(line);
+    var rest = line.slice(p.indent.length);
+    return !/^([-*_])([ \t]*\1){2,}[ \t]*$/.test(rest) && !/^=+[ \t]*$/.test(rest) &&
+	!/^</.test(rest) && !/^:::/.test(rest) && !/^\[[^\]]+\]:/.test(rest);
+}
+
+/*
+ * Tab (direction が 1) / Shift+Tab (-1) を押したときの置き換え (spec §11.1)。
+ * Tab はいつも欄の中で働き、「1 段深く」(Shift+Tab は「1 段浅く」) にそろえる。選択
+ * (無ければカーソルの行) を次の順に見て、最初に当たったもので決める。
+ *   1. 箇条書きの項目を含む: 段を変える (いちばん外の Shift+Tab は段落に戻す)
+ *   2. コードの行: 字下げ
+ *   3. 表の行 (1 行の中の選択): 次の (前の) セルへ
+ *   4. 見出しの行 (1 行の中の選択): 段を変える
+ *   5. 段落の行: Tab で箇条書きの項目にする
+ *   6. それ以外: 何もしない (キーは飲み込む)
+ * Markdown と Wiki 記法の欄では null を返さない (欄の外へは Esc → Tab で出る)。
+ * 本文を変えないときは、キーを飲み込むだけの置き換え (from == to、text == '') を返す。
  */
 function autoIndentShift(text, start, end, notation, direction) {
     if(notation !== 'markdown' && notation !== 'wiki')
@@ -3995,60 +4268,91 @@ function autoIndentShift(text, start, end, notation, direction) {
     /* 次の行の頭で終わる選択は、その行を含めない */
     if(endLine > startLine && end === lineStarts[endLine])
 	endLine--;
+    var swallow = autoIndentEdit(start, start, '', start, end);
+    var i;
 
-    if(autoIndentRegion(text, lineStarts[startLine], notation) === 'code')
-	return null;
-
+    /* 1. 箇条書きの項目 */
     var isItem = function(index) {
 	return !autoIndentCodeAt(lines, index, notation) && autoIndentParseAt(lines, index, notation).isList;
     };
     var first = -1;
-    for(var i = startLine; i <= endLine; i++) {
+    for(i = startLine; i <= endLine; i++) {
 	if(isItem(i)) {
 	    first = i;
 	    break;
 	}
     }
-    if(first < 0)
-	return null;
+    if(first >= 0) {
+	/* 選んだ範囲の最後の項目の子までを動かす */
+	var lastLine = endLine;
+	for(i = endLine; i >= first; i--) {
+	    if(isItem(i)) {
+		lastLine = Math.max(endLine, autoIndentSubtreeEnd(lines, i, notation));
+		break;
+	    }
+	}
+	var shifted = (notation === 'wiki' ? autoIndentShiftWiki : autoIndentShiftMarkdown)(
+	    lines, first, endLine, lastLine, direction);
+	if(shifted === null)
+	    return swallow;
+	return autoIndentReplaceLines(text, lines, lineStarts, first, lastLine, shifted, start, end);
+    }
 
-    /* 選んだ範囲の最後の項目の子までを動かす */
-    var lastLine = endLine;
-    for(i = endLine; i >= first; i--) {
-	if(isItem(i)) {
-	    lastLine = Math.max(endLine, autoIndentSubtreeEnd(lines, i, notation));
-	    break;
+    /* 2. コードの行 */
+    if(autoIndentCodeFloor(lines, startLine, notation) >= 0)
+	return autoIndentShiftCode(text, lines, lineStarts, start, end, startLine, endLine, notation, direction) ||
+	    swallow;
+
+    var line = lines[startLine];
+    var lineStart = lineStarts[startLine];
+    if(startLine === endLine && !autoIndentCodeAt(lines, startLine, notation)) {
+	/* 3. 表の行 */
+	if(autoIndentIsTableRow(line))
+	    return autoIndentTableMove(lines, lineStarts, startLine, start - lineStart, direction, notation, start) ||
+		swallow;
+	/* 4. 見出しの行 */
+	var heading = autoIndentHeading(line, notation);
+	if(heading) {
+	    var at = lineStart + heading.at;
+	    var move = function(position, delta) {
+		return position >= at ? position + delta : position;
+	    };
+	    if(direction > 0) {
+		if(heading.max && heading.count >= heading.max)
+		    return swallow;
+		return autoIndentEdit(at, at, heading.mark, move(start, 1), move(end, 1));
+	    }
+	    if(heading.count <= 1)
+		return swallow;
+	    return autoIndentEdit(at - 1, at, '', move(start, -1), move(end, -1));
 	}
     }
 
-    var newLines = (notation === 'wiki' ? autoIndentShiftWiki : autoIndentShiftMarkdown)(
-	lines, first, endLine, lastLine, direction);
-    if(newLines === null)
-	return autoIndentEdit(start, start, '', start, end);
-
-    /*
-     * 選択とカーソルを、乗っている行の長さの増減の分だけずらす (行頭は行頭のまま)。
-     * 動かした行より後ろの位置は、書き直した範囲の長さの増減の分だけずらす。
-     */
-    var blockStart = lineStarts[first];
-    var blockEnd = lineStarts[lastLine] + lines[lastLine].length;
-    var newText = newLines.join('\n');
-    var map = function(position) {
-	var index = autoIndentLineIndex(text, position);
-	if(index < first)
-	    return position;
-	if(index > lastLine)
-	    return position + newText.length - (blockEnd - blockStart);
-	var column = position - lineStarts[index];
-	var newLine = newLines[index - first];
-	if(column > 0)
-	    column = Math.min(Math.max(0, column + newLine.length - lines[index].length), newLine.length);
-	var result = blockStart;
-	for(var j = first; j < index; j++)
-	    result += newLines[j - first].length + 1;
-	return result + column;
-    };
-    return autoIndentEdit(blockStart, blockEnd, newText, map(start), map(end));
+    /* 5. 段落の行 (Tab で項目にする) */
+    if(direction > 0) {
+	var marker = notation === 'wiki' ? '-' : '- ';
+	var any = false;
+	for(i = startLine; i <= endLine; i++) {
+	    if(autoIndentIsBlank(lines[i]))
+		continue;
+	    if(!autoIndentIsParagraphLine(lines, i, notation))
+		return swallow;
+	    any = true;
+	}
+	if(!any)
+	    return swallow;
+	if(start === end) {
+	    var position = lineStart + /^[ \t]*/.exec(line)[0].length;
+	    return autoIndentEdit(position, position, marker, start >= position ? start + marker.length : start);
+	}
+	var newLines = [];
+	for(i = startLine; i <= endLine; i++) {
+	    var leading = /^[ \t]*/.exec(lines[i])[0];
+	    newLines.push(autoIndentIsBlank(lines[i]) ? lines[i] : leading + marker + lines[i].slice(leading.length));
+	}
+	return autoIndentReplaceLines(text, lines, lineStarts, startLine, endLine, newLines, start, end);
+    }
+    return swallow;
 }
 
 /*
