@@ -18,6 +18,14 @@ var LONG_MD = (function() {
     return lines.join('\n') + '\n';
 })();
 
+/* Wiki 記法の長いページ (&pre{…} の囲み 1 つと箇条書き 5000 行) */
+var LONG_WIKI = (function() {
+    var lines = ['&pre{', 'code', '}'];
+    for(var i = 1; i <= 5000; i++)
+	lines.push('-item ' + i);
+    return lines.join('\n') + '\n';
+})();
+
 var CASES = [
     /* Markdown の Enter (spec §4.2) */
     ['md-enter-bullet',        'markdown', 'Enter', '- a‸', '- a\n- ‸'],
@@ -86,5 +94,37 @@ var CASES = [
     ['md-tab-multi-midline',   'markdown', 'Tab',   '- a\n- b⟦b\n- c⟧c', '- a\n  - b⟦b\n  - c⟧c'],
     ['md-tab-multi-blank',     'markdown', 'Tab',   '- a\n⟦- b\n\n- c⟧', '- a\n⟦  - b\n\n  - c⟧'],
     ['md-tab-multi-nolist',    'markdown', 'Tab',   '⟦a\nb⟧', 'pass'],
-    ['md-tab-long',            'markdown', 'Tab',   LONG_MD + '- a\n- b‸', LONG_MD + '- a\n  - b‸', {maxMs: 50}]
+    ['md-tab-long',            'markdown', 'Tab',   LONG_MD + '- a\n- b‸', LONG_MD + '- a\n  - b‸', {maxMs: 50}],
+
+    /* Wiki 記法 (spec §4.3) */
+    ['wiki-enter-bullet',      'wiki', 'Enter', '-a‸', '-a\n-‸'],
+    ['wiki-enter-space',       'wiki', 'Enter', '- a‸', '- a\n- ‸'],
+    ['wiki-enter-mixed',       'wiki', 'Enter', '-a\n-+b‸', '-a\n-+b\n-+‸'],
+    ['wiki-enter-split',       'wiki', 'Enter', '--ab‸cd', '--ab\n--‸cd'],
+    ['wiki-enter-empty-deep',  'wiki', 'Enter', '-a\n--‸', '-a\n-‸'],
+    ['wiki-enter-empty-adopt', 'wiki', 'Enter', '+a\n+-‸', '+a\n+‸'],
+    ['wiki-enter-empty-top',   'wiki', 'Enter', '-a\n-‸', '-a\n‸'],
+    ['wiki-enter-dashes4',     'wiki', 'Enter', '----‸', '---‸'],
+    ['wiki-enter-quote',       'wiki', 'Enter', '>a‸', '>a\n>‸'],
+    ['wiki-enter-quote-empty', 'wiki', 'Enter', '>a\n>‸', '>a\n‸'],
+    ['wiki-enter-pre',         'wiki', 'Enter', ' code‸', ' code\n ‸'],
+    ['wiki-enter-blank-ws',    'wiki', 'Enter', 'a\n ‸', 'pass'],
+    ['wiki-enter-brace',       'wiki', 'Enter', '-{パスタは‸', 'pass'],
+    ['wiki-enter-brace-inner', 'wiki', 'Enter', '&pre{\n--oneline‸', 'pass'],
+    ['wiki-enter-brace-closed','wiki', 'Enter', '&pre{\nx\n}\n-a‸', '&pre{\nx\n}\n-a\n-‸'],
+    ['wiki-enter-deflist',     'wiki', 'Enter', ':語|説明‸', 'pass'],
+    ['wiki-enter-hr',          'wiki', 'Enter', '====‸', 'pass'],
+    ['wiki-enter-fullwidth',   'wiki', 'Enter', '　a‸', 'pass'],
+    ['wiki-tab',               'wiki', 'Tab',   '-a\n-b‸', '-a\n--b‸'],
+    ['wiki-tab-mixed',         'wiki', 'Tab',   '-a\n+b‸', '-a\n-+b‸'],
+    ['wiki-tab-adopt',         'wiki', 'Tab',   '-a\n-+x\n-b‸', '-a\n-+x\n-+b‸'],
+    ['wiki-tab-noparent',      'wiki', 'Tab',   '-a‸', 'swallow'],
+    ['wiki-tab-blank-stop',    'wiki', 'Tab',   '-a\n\n-b‸', 'swallow'],
+    ['wiki-stab',              'wiki', 'S-Tab', '-a\n--b‸', '-a\n-b‸'],
+    ['wiki-stab-adopt',        'wiki', 'S-Tab', '-a\n-+b‸', '-a\n-b‸'],
+    ['wiki-stab-top',          'wiki', 'S-Tab', '-a‸', 'swallow'],
+    ['wiki-stab-subtree',      'wiki', 'S-Tab', '-a\n--b‸\n---c', '-a\n-b‸\n--c'],
+    ['wiki-tab-multi',         'wiki', 'Tab',   '-a\n⟦-b\n-c⟧', '-a\n⟦--b\n--c⟧'],
+    ['wiki-tab-para',          'wiki', 'Tab',   'text‸', 'pass'],
+    ['wiki-enter-long',        'wiki', 'Enter', LONG_WIKI + '-a‸', LONG_WIKI + '-a\n-‸', {maxMs: 50}]
 ];

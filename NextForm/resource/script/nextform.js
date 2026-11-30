@@ -3305,14 +3305,38 @@ function autoIndentIsBlank(line) {
  *   isList   箇条書きの項目か
  *   isQuote  引用の中か
  *
- * 区切り線 (--- * * * - - -) は箇条書きと見ない。段落の途中の番号 (1. 以外) は
+ * Markdown: 区切り線 (--- * * * - - -) は箇条書きと見ない。段落の途中の番号 (1. 以外) は
  * 前の行を見ないと分からないので、autoIndentParseAt() が見る。
+ *
+ * Wiki 記法: 記号は行頭の [+-]+ (空白は要らない。marker に並びをそのまま入れ、
+ * 文字の数が深さ)。引用は行頭の >。行頭が空白の行は整形済みテキスト (indent に入る)。
  */
 function autoIndentParseLine(line, notation) {
     var result = {quote: '', indent: '', marker: null, number: null, delim: '', space: '',
 		  check: '', content: '', isList: false, isQuote: false};
     var rest = line;
-    var m = /^((?:[ \t]*>[ \t]?)*)/.exec(rest);
+    var m;
+    if(notation === 'wiki') {
+	if(rest.charAt(0) === '>') {
+	    result.quote = '>';
+	    result.isQuote = true;
+	    result.content = rest.slice(1);
+	    return result;
+	}
+	result.indent = /^[ \t]*/.exec(rest)[0];
+	rest = rest.slice(result.indent.length);
+	result.content = rest;
+	m = result.indent === '' ? /^([+-]+)([ \t]*)(.*)$/.exec(rest) : null;
+	if(m) {
+	    result.isList = true;
+	    result.marker = m[1];
+	    result.space = m[2];
+	    result.content = m[3];
+	}
+	return result;
+    }
+
+    m = /^((?:[ \t]*>[ \t]?)*)/.exec(rest);
     result.quote = m[1];
     result.isQuote = result.quote !== '';
     rest = rest.slice(result.quote.length);
@@ -3379,10 +3403,23 @@ function autoIndentFence(line) {
 
 /*
  * 位置 position が、記号を足してはいけない所 ('code') の中か。
- *   Markdown: コードブロックの中、フロントマター (本文の 1 行目の --- から、閉じる --- か ... まで) の中
- * 見るのは position の行より前の行。
+ *   Markdown: コードブロックの中、フロントマター (本文の 1 行目の --- から、閉じる --- か ... まで)
+ *             の中。見るのは position の行より前の行
+ *   Wiki 記法: 閉じていない { の中 (-{…} の複数行の項目、&pre{…} など)。本文の先頭から
+ *             position までの { と } を数える (position の行の「-{パスタは」も数える)
  */
 function autoIndentRegion(text, position, notation) {
+    if(notation === 'wiki') {
+	var open = 0;
+	for(var w = 0; w < position; w++) {
+	    var c = text.charAt(w);
+	    if(c === '{')
+		open++;
+	    else if(c === '}' && open > 0)
+		open--;
+	}
+	return open > 0 ? 'code' : null;
+    }
     var lineStart = text.lastIndexOf('\n', position - 1) + 1;
     var before = text.slice(0, lineStart);
     if(before === '')
@@ -3419,19 +3456,29 @@ function autoIndentRegion(text, position, notation) {
     return fence !== null ? 'code' : null;
 }
 
-/* 項目の深さ (Markdown は記号の前の空白の桁数) */
+/* 項目の深さ (Markdown は記号の前の空白の桁数、Wiki 記法は記号の数) */
 function autoIndentDepth(p, notation) {
+    if(notation === 'wiki')
+	return p.isList ? p.marker.length : 0;
     return autoIndentColumns(p.indent);
 }
 
 /*
- * 探すのをやめる行か。字下げの無い、箇条書きでない行 (見出し・段落) と、
- * コードブロックの境目の行は、箇条書きを終わらせる。
+ * 探すのをやめる行か。
+ *   Markdown: 字下げの無い、箇条書きでない行 (見出し・段落) と、コードブロックの境目の行
+ *   Wiki 記法: 箇条書きでない行 (記号の無い行で箇条書きが終わる)
+ * 空行は、Markdown では飛ばし、Wiki 記法では箇条書きを終わらせる (autoIndentSkipsBlank())。
  */
 function autoIndentIsBoundary(line, p, notation) {
+    if(notation === 'wiki')
+	return !p.isList;
     if(autoIndentFence(line))
 	return true;
     return !p.isList && p.indent === '' && !p.isQuote;
+}
+
+function autoIndentSkipsBlank(notation) {
+    return notation !== 'wiki';
 }
 
 /*
@@ -3441,8 +3488,11 @@ function autoIndentIsBoundary(line, p, notation) {
 function autoIndentFindParent(lines, index, notation) {
     var depth = autoIndentDepth(autoIndentParseAt(lines, index, notation), notation);
     for(var i = index - 1; i >= 0; i--) {
-	if(autoIndentIsBlank(lines[i]))
-	    continue;
+	if(autoIndentIsBlank(lines[i])) {
+	    if(autoIndentSkipsBlank(notation))
+		continue;
+	    return -1;
+	}
 	var p = autoIndentParseAt(lines, i, notation);
 	if(autoIndentIsBoundary(lines[i], p, notation))
 	    return -1;
@@ -3458,8 +3508,11 @@ function autoIndentFindParent(lines, index, notation) {
  */
 function autoIndentPreviousAtDepth(lines, index, depth, notation) {
     for(var i = index - 1; i >= 0; i--) {
-	if(autoIndentIsBlank(lines[i]))
-	    continue;
+	if(autoIndentIsBlank(lines[i])) {
+	    if(autoIndentSkipsBlank(notation))
+		continue;
+	    return -1;
+	}
 	var p = autoIndentParseAt(lines, i, notation);
 	if(autoIndentIsBoundary(lines[i], p, notation))
 	    return -1;
@@ -3500,7 +3553,7 @@ function autoIndentEdit(from, to, text, selectionStart, selectionEnd) {
  * Enter を押したときの置き換え (今までどおりの改行でよいときは null)。
  */
 function autoIndentNewline(text, start, end, notation) {
-    if(start !== end || notation !== 'markdown')
+    if(start !== end || (notation !== 'markdown' && notation !== 'wiki'))
 	return null;
     var lineStart = text.lastIndexOf('\n', start - 1) + 1;
     var lineEnd = text.indexOf('\n', start);
@@ -3530,6 +3583,20 @@ function autoIndentNewline(text, start, end, notation) {
 
     if(p.isList || p.isQuote) {
 	var replacement;
+	if(autoIndentIsBlank(p.content) && notation === 'wiki') {
+	    /*
+	     * Wiki 記法の空の項目: 2 段以上なら 1 段上げる (移った先の直前の項目の記号に
+	     * 合わせ、無ければ先頭の 1 文字を消す)。1 段と空の引用は記号を消す。記号の無い
+	     * 行で箇条書きが終わるので、空行は入れない
+	     */
+	    if(p.isList && p.marker.length > 1) {
+		var above = autoIndentPreviousAtDepth(lines, index, p.marker.length - 1, notation);
+		replacement = (above >= 0 ? autoIndentParseAt(lines, above, notation).marker : p.marker.slice(1)) +
+		    p.space;
+		return autoIndentEdit(lineStart, lineEnd, replacement, lineStart + replacement.length);
+	    }
+	    return autoIndentEdit(lineStart, lineEnd, '', lineStart);
+	}
 	if(autoIndentIsBlank(p.content)) {
 	    /* 中身が空: 親があれば 1 段上げ、無ければ記号を消して抜ける (空行を 1 行入れる) */
 	    var parent = p.isList ? autoIndentFindParent(lines, index, notation) : -1;
@@ -3580,8 +3647,11 @@ function autoIndentSubtreeEnd(lines, index, notation) {
     var depth = autoIndentDepth(autoIndentParseAt(lines, index, notation), notation);
     var last = index;
     for(var i = index + 1; i < lines.length; i++) {
-	if(autoIndentIsBlank(lines[i]))
-	    continue;
+	if(autoIndentIsBlank(lines[i])) {
+	    if(autoIndentSkipsBlank(notation))
+		continue;
+	    break;
+	}
 	var p = autoIndentParseAt(lines, i, notation);
 	if(autoIndentIsBoundary(lines[i], p, notation))
 	    break;
@@ -3602,13 +3672,112 @@ function autoIndentRebuildLine(line, columns, q, notation) {
 }
 
 /*
+ * Markdown の Tab / Shift+Tab で、lines[first..lastLine] を書き直した行の並び。
+ * 動かせないときは null。Tab は上の同じ深さの項目の中身の位置まで、Shift+Tab は
+ * 親と同じ位置まで、範囲の行をまとめて同じ桁だけ動かす (空行はそのまま)。
+ * 選んだ範囲 (endLine まで) の、動かす項目と同じ深さの項目は、移った先の記号に合わせる。
+ */
+function autoIndentShiftMarkdown(lines, first, endLine, lastLine, direction) {
+    var notation = 'markdown';
+    var depth0 = autoIndentDepth(autoIndentParseAt(lines, first, notation), notation);
+    var target;
+    if(direction > 0) {
+	var sibling = autoIndentPreviousAtDepth(lines, first, depth0, notation);
+	if(sibling < 0)
+	    return null;
+	target = autoIndentChildDepth(autoIndentParseAt(lines, sibling, notation), notation);
+    } else {
+	var parent = autoIndentFindParent(lines, first, notation);
+	if(parent < 0)
+	    return null;
+	target = autoIndentDepth(autoIndentParseAt(lines, parent, notation), notation);
+    }
+    var delta = target - depth0;
+    var at = autoIndentPreviousAtDepth(lines, first, target, notation);
+    var template = at >= 0 ? autoIndentParseAt(lines, at, notation) : null;
+
+    var newLines = [];
+    for(var i = first; i <= lastLine; i++) {
+	var line = lines[i];
+	if(autoIndentIsBlank(line)) {
+	    newLines.push(line);
+	    continue;
+	}
+	var p = autoIndentParseAt(lines, i, notation);
+	var q = null;
+	if(p.isList && i <= endLine && autoIndentDepth(p, notation) === depth0) {
+	    q = autoIndentAdoptMarker(p, template);
+	    template = q;
+	}
+	newLines.push(autoIndentRebuildLine(line, autoIndentColumns(p.indent) + delta, q, notation));
+    }
+    return newLines;
+}
+
+/*
+ * Wiki 記法の Tab / Shift+Tab で、lines[first..lastLine] を書き直した行の並び。
+ * 動かせないときは null。選んだ範囲 (endLine まで) の、最初の項目と同じ深さの項目に
+ * 上から順に 1 行ずつ規則を当て (先に動かした行を次の行の「直前の項目」として見る)、
+ * その子は記号の頭を親の新しい記号に付け替える。
+ *   Tab:       記号が 1 文字増える。移った先の直前の項目があればその記号に合わせ、
+ *              無ければ「上の項目の記号 + 自分の種類の文字」(-a / +b の b は -+b)
+ *   Shift+Tab: 記号が 1 文字減る。移った先の直前の項目 (親) の記号に合わせ、
+ *              無ければ先頭の 1 文字を消す
+ */
+function autoIndentShiftWiki(lines, first, endLine, lastLine, direction) {
+    var notation = 'wiki';
+    var work = lines.slice(0);
+    var depth0 = autoIndentDepth(autoIndentParseAt(work, first, notation), notation);
+    var oldSymbol = null;
+    var newSymbol = null;
+    for(var i = first; i <= lastLine; i++) {
+	var p = autoIndentParseAt(work, i, notation);
+	if(!p.isList)
+	    continue;
+	var depth = p.marker.length;
+	var symbol;
+	if(oldSymbol !== null && depth > oldSymbol.length && (i > endLine || depth > depth0)) {
+	    /* 動かした項目の子 */
+	    symbol = newSymbol + p.marker.slice(oldSymbol.length);
+	} else {
+	    if(i > endLine)
+		break;
+	    var at;
+	    if(direction > 0) {
+		var sibling = autoIndentPreviousAtDepth(work, i, depth, notation);
+		if(sibling < 0) {
+		    if(i === first)
+			return null;
+		    continue;
+		}
+		at = autoIndentPreviousAtDepth(work, i, depth + 1, notation);
+		symbol = at >= 0 ? autoIndentParseAt(work, at, notation).marker :
+		    autoIndentParseAt(work, sibling, notation).marker + p.marker.charAt(depth - 1);
+	    } else {
+		if(depth < 2) {
+		    if(i === first)
+			return null;
+		    continue;
+		}
+		at = autoIndentPreviousAtDepth(work, i, depth - 1, notation);
+		symbol = at >= 0 ? autoIndentParseAt(work, at, notation).marker : p.marker.slice(1);
+	    }
+	    oldSymbol = p.marker;
+	    newSymbol = symbol;
+	}
+	work[i] = symbol + p.space + p.content;
+    }
+    return work.slice(first, lastLine + 1);
+}
+
+/*
  * Tab (direction が 1) / Shift+Tab (-1) を押したときの置き換え。
  * 箇条書きの行 (か、それを含む選択) でなければ null (今までどおり次の欄へ移る)。
  * 箇条書きの行だが動かせないときは、本文を変えずにキーを飲み込む置き換えを返す
  * (次の「保存」ボタンへ移って、続く Enter で保存してしまわないように)。
  */
 function autoIndentShift(text, start, end, notation, direction) {
-    if(notation !== 'markdown')
+    if(notation !== 'markdown' && notation !== 'wiki')
 	return null;
     var lines = text.split('\n');
     var startLine = autoIndentLineIndex(text, start);
@@ -3635,25 +3804,6 @@ function autoIndentShift(text, start, end, notation, direction) {
     if(first < 0)
 	return null;
 
-    var swallow = autoIndentEdit(start, start, '', start, end);
-    var p0 = autoIndentParseAt(lines, first, notation);
-    var depth0 = autoIndentDepth(p0, notation);
-    var target;
-    if(direction > 0) {
-	var sibling = autoIndentPreviousAtDepth(lines, first, depth0, notation);
-	if(sibling < 0)
-	    return swallow;
-	target = autoIndentChildDepth(autoIndentParseAt(lines, sibling, notation), notation);
-    } else {
-	var parent = autoIndentFindParent(lines, first, notation);
-	if(parent < 0)
-	    return swallow;
-	target = autoIndentDepth(autoIndentParseAt(lines, parent, notation), notation);
-    }
-    var delta = target - depth0;
-    var at = autoIndentPreviousAtDepth(lines, first, target, notation);
-    var template = at >= 0 ? autoIndentParseAt(lines, at, notation) : null;
-
     /* 選んだ範囲の最後の項目の子までを動かす */
     var lastLine = endLine;
     for(i = endLine; i >= first; i--) {
@@ -3663,22 +3813,10 @@ function autoIndentShift(text, start, end, notation, direction) {
 	}
     }
 
-    var newLines = [];
-    for(i = first; i <= lastLine; i++) {
-	var line = lines[i];
-	if(autoIndentIsBlank(line)) {
-	    newLines.push(line);
-	    continue;
-	}
-	var p = autoIndentParseAt(lines, i, notation);
-	var q = null;
-	/* 選んだ範囲の、動かす項目と同じ深さの項目は、移った先の記号に合わせる */
-	if(p.isList && i <= endLine && autoIndentDepth(p, notation) === depth0) {
-	    q = autoIndentAdoptMarker(p, template);
-	    template = q;
-	}
-	newLines.push(autoIndentRebuildLine(line, autoIndentColumns(p.indent) + delta, q, notation));
-    }
+    var newLines = (notation === 'wiki' ? autoIndentShiftWiki : autoIndentShiftMarkdown)(
+	lines, first, endLine, lastLine, direction);
+    if(newLines === null)
+	return autoIndentEdit(start, start, '', start, end);
 
     /* 選択とカーソルを、乗っている行の長さの増減の分だけずらす (行頭は行頭のまま) */
     var blockStart = lineStarts[first];
