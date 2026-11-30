@@ -262,6 +262,24 @@ Markdownの編集欄には，左に太い線も付きます．
 ''ページメニュー''内の''編集''を押すと，ページ全体のソースを編集できます．
 編集画面の''プレビュー''を押すと，保存する前に変換結果を確かめられます．
 
+編集欄では，箇条書きの行で''Enter''を押すと，次の行にも同じ記号が入ります(番号つきは''1.''が入ります．番号は表示のときに振られるので，途中に項目を足しても表示とずれません)．
+中身が空の項目で''Enter''を押すと1段上がり，いちばん外なら記号が消えて箇条書きを抜けます．
+Markdownの箇条書きの項目で''Shift+Enter''を押すと，記号を付けずに，その項目の中身の位置まで下げた行になります(同じ項目の中で改行します)．そのほかの行の''Shift+Enter''は，ふつうの改行です．
+
+''Tab''は編集欄の中で働き，押した行に合わせて1段深くします(''Shift+Tab''は1段浅くします)．
+:箇条書き|項目を1段下げます(下に続く子の項目も一緒に動きます)．いちばん外の項目で''Shift+Tab''を押すと，記号を外して段落に戻します．
+:表の行|次のセルへ移り，セルの中身を選びます(''Shift+Tab''は前のセルへ)．
+:見出し|1段深くします(""##""から""###""へ．Wiki記法は""*""から""**""へ)．
+:コード|字下げを入れます(選んだ行はまとめて動きます)．Markdownのコードブロックの開きか閉じの行では，ブロックを丸ごとすぐ上の項目の中へ1段入れます(''Shift+Tab''は1段外へ)．
+:段落|箇条書きの項目にします．
+:そのほか|何もしません．
+編集欄の外(保存のボタンなど)へ移るには，''Esc''を押してから''Tab''を押します．保存は''Alt+S''(Firefoxでは''Alt+Shift+S''，Macでは''Control+Option+S'')でもできます．
+部分編集の欄で書きかけがあるときは，''Esc''を1回押しても閉じません．続けてもう一度''Esc''を押すと，変更を捨てて閉じます．
+
+表のセル，関連リストの語と説明，カレンダーやページの一覧から開いたほかのページ，文字だけのページの編集欄では，EnterとTabの補助は働きません．
+個人設定の''EnterとTabで書式を補助する''で切れます(切ると''Tab''は今までどおり次のボタンへ移ります．''Esc''の扱いは切っても同じです)([[個人設定:../SiteMenu#個人設定]])．
+記法ごとの動きは[[Markdown記法の箇条書き:../Markdown/Basic#箇条書き]]と[[Wiki記法の箇条書き:../Wiki/LineHead#箇条書き]]にあります．
+
 *タグ
 ページにタグ(分類のための語)を付けます．タグはページの下に出て，押すとそのタグの付いたページの一覧になります([[タグ一覧:../SiteMenu#タグ一覧]])．
 ページの下のタグの欄の''編集''からも開けます．
@@ -473,7 +491,7 @@ URLの下のチェックボックスで，何を写すかを選べます．
 
 *個人設定
 :アカウント設定|''パスワード設定''と''メールアドレス設定''です．NextFormのログインでログインしているときだけ出ます．メールアドレスは，パスワードを忘れたときの再設定に使います．
-:編集設定|''Wiki記法の補完機能を使用する''・''ダブルクリックで編集''・''Alt+クリックで編集''・''Control+クリックで編集''を選べます．ログインしていなくても使え，このブラウザにだけ保存されます．
+:編集設定|''Wiki記法の補完機能を使用する''・''EnterとTabで書式を補助する''([[ページの操作:../PageMenu#編集]])・''ダブルクリックで編集''・''Alt+クリックで編集''・''Control+クリックで編集''を選べます．ログインしていなくても使え，このブラウザにだけ保存されます．
 サイトの設定で閲覧履歴(試験的な機能)を有効にしたときは，''閲覧履歴''の項目も出ます．
 
 *ログイン
@@ -823,6 +841,24 @@ How much can be edited at once depends on the notation ([[Markdown notation:../M
 Click ''Edit'' in the ''page menu'' to edit the source of the whole page.
 Press ''Preview'' on the editing screen to check the converted result before saving.
 
+In the edit box, pressing ''Enter'' on a list item puts the same marker on the next line too (a numbered item gets ''1.''; the numbers are given when the page is shown, so adding an item in the middle does not put them out of step).
+Pressing ''Enter'' on an empty item moves it one level up, and on the outermost level removes the marker and leaves the list.
+In Markdown, ''Shift+Enter'' on a list item starts a new line without a marker, indented to the content of the item (a new line inside the same item). Elsewhere ''Shift+Enter'' is a plain new line.
+
+''Tab'' works inside the edit box and goes one level deeper on the line you press it on (''Shift+Tab'' goes one level shallower).
+:List item|Moves the item one level down (the child items below it move together). ''Shift+Tab'' on an outermost item removes the marker and makes it a paragraph again.
+:Table row|Moves to the next cell and selects its content (''Shift+Tab'' moves to the previous cell).
+:Heading|Makes it one level deeper (""##"" to ""###""; ""*"" to ""**"" in Wiki notation).
+:Code|Inserts an indent (selected lines move together). On the opening or closing line of a Markdown code block, moves the whole block one level into the item just above (''Shift+Tab'' moves it one level out).
+:Paragraph|Makes it a list item.
+:Anything else|Does nothing.
+To move out of the edit box (to the save buttons and so on), press ''Esc'' and then ''Tab''. You can also save with ''Alt+S'' (''Alt+Shift+S'' in Firefox, ''Control+Option+S'' on a Mac).
+When the partial edit box has unsaved changes, pressing ''Esc'' once does not close it. Pressing ''Esc'' again right after that discards the changes and closes it.
+
+The Enter and Tab assistance does not work in the edit boxes of table cells, of the terms and descriptions of description lists, of other pages opened from a calendar or a list of pages, and of plain text pages.
+You can turn it off with ''Assist formatting with Enter and Tab'' in the preferences (then ''Tab'' moves to the next button as before; ''Esc'' works the same either way) ([[Preferences:../SiteMenu#Preferences]]).
+How it works in each notation is on [[Lists in Markdown notation:../Markdown/Basic#Lists]] and [[Lists in Wiki notation:../Wiki/LineHead#Lists]].
+
 *Tags
 Puts tags (words for sorting pages) on the page. The tags are shown at the bottom of the page, and clicking one lists the pages with that tag ([[All tags:../SiteMenu#All tags]]).
 ''Edit'' in the tag area at the bottom of the page also opens this screen.
@@ -1038,7 +1074,7 @@ The result screen offers the following.
 
 *Preferences
 :Account preferences|''Password settings'' and ''Email address settings''. Shown only when you are logged in with the login of NextForm. The email address is used to reset the password when you forget it.
-:Editing preferences (saved in the browser)|You can choose ''Enable wiki notation completion'', ''Edit by double click'', ''Edit by Alt+click'' and ''Edit by Control+click''. They can be used without logging in and are kept only in this browser.
+:Editing preferences (saved in the browser)|You can choose ''Enable wiki notation completion'', ''Assist formatting with Enter and Tab'' ([[Page menu:../PageMenu#Edit]]), ''Edit by double click'', ''Edit by Alt+click'' and ''Edit by Control+click''. They can be used without logging in and are kept only in this browser.
 When the browsing history (an experimental function) is enabled in the site settings, a ''Browsing history'' item is shown too.
 
 *Login
@@ -1523,6 +1559,8 @@ Wiki記法の節と違い，Markdown記法の見出しは折りたたみを持�
  1. 番号つきの項目
  2. 番号つきの項目
 
+番号つきの項目の下に入れ子にするときは，半角スペース3つ下げます(項目の中身の始まりに揃えます．2つでは入れ子にならず，別の箇条書きになります)．
+
 1つの項目に複数の段落やコードブロックを入れたいときは，
 空行を挟んで項目の字下げに合わせて続けます．
 
@@ -1535,6 +1573,16 @@ Wiki記法の節と違い，Markdown記法の見出しは折りたたみを持�
 
 見た目は書いたとおりに空きます．空行を入れた所だけが，Wiki記法で箇条書きが
 分かれたときと同じだけ空き，空行の無い項目のあいだは詰まったままです．
+
+編集欄では，項目の行で''Enter''を押すと次の項目の記号が入ります(番号つきは''1.''が入ります．チェックボックスは外した形で続きます．引用の ""> "" も続きます)．
+''Tab''を押すと，すぐ上の項目の中身の始まりまで下がります(番号つきの下でも，自動で3つ下がります)．''Shift+Tab''で1段上がり，いちばん外の項目では記号を外して段落に戻ります．
+ふつうの段落の行で''Tab''を押すと，箇条書きの項目になります．
+段を変えた項目の記号は，移った先の直前の項目に合わせます(記号が違うと，別の箇条書きに分かれるためです)．
+中身が空の項目で''Enter''を押すと1段上がり，いちばん外なら記号が消えて空行が1行入ります(続けて書いた文が，最後の項目の続きにならないように)．
+コードブロックとフロントマターの中では，字下げだけを保ちます．
+項目の中にコードブロックを入れるには，開きの行($bq$$bq$$bq$)を項目の中身の始まりまで下げます(- の下は半角スペース2つ，1. の下は3つ)．項目の行で''Shift+Enter''を押すと，その位置まで下げた行になるので，続けて$bq$$bq$$bq$と打ちます．左詰めのコードブロックは項目に入らず，そこで箇条書きが終わります．すでにあるコードブロック(閉じの行まであるもの)は，開きの行で''Tab''を押すと，丸ごとすぐ上の項目に入ります．
+入るのは手で打つのと同じ記号と半角スペースだけで，ほかのソフトで開いても同じ箇条書きに見えます．
+くわしくは[[ページの操作:../../PageMenu#編集]]を見てください．
 
 *引用
 行頭に ""> "" を書きます．""> > "" と重ねると引用の中の引用になります．
@@ -2152,6 +2200,8 @@ when the page is shown.
  1. numbered item
  2. numbered item
 
+To nest under a numbered item, indent by three spaces (to the start of the item's content; two spaces do not nest it but start another list).
+
 To put several paragraphs or a code block into one item, leave an empty line and
 continue at the indent of the item.
 
@@ -2165,6 +2215,16 @@ defines it this way). To split it in two, change the marker of one of them.
 The look follows what you wrote. Only where you put an empty line is there a gap,
 as wide as when a list is split in Wiki notation; items with no empty line between
 them stay close together.
+
+In the edit box, pressing ''Enter'' on an item puts the marker of the next item (a numbered item gets ''1.'', a checkbox continues unchecked, and the ""> "" of a quote continues too).
+''Tab'' indents the item to the start of the content of the item just above (under a numbered item it moves three spaces by itself). ''Shift+Tab'' moves it one level up, and on an outermost item removes the marker and makes it a paragraph again.
+Pressing ''Tab'' on a plain paragraph line makes it a list item.
+An item moved to another level takes the marker of the item just before it on that level (different markers would split the list).
+Pressing ''Enter'' on an empty item moves it one level up, and on the outermost level removes the marker and adds an empty line (so that what you write next does not become part of the last item).
+Inside code blocks and the front matter, only the indent is kept.
+To put a code block into an item, indent its opening line ($bq$$bq$$bq$) to the start of the content of the item (two spaces under - , three under 1. ). ''Shift+Enter'' on the item gives a line indented that far, so type $bq$$bq$$bq$ there. A code block at the left edge does not go into the item and ends the list. ''Tab'' on the opening line of an existing code block (one with its closing line) moves the whole block into the item just above.
+Only the markers and half-width spaces you would type yourself are added, so the list looks the same in other software.
+See [[Page menu:../../PageMenu#Edit]] for more.
 
 *Quotes
 Write ""> "" at the start of the line.
@@ -3238,6 +3298,8 @@ Press ''Ctrl+Space'', ''Ctrl+,(comma)'' or ''Alt+/(slash)'' while editing the wi
 もし節の終わりを明示したい場合は終わらせたい節の深さに対応した分だけ行頭から&*を書き，その直後に''(end)''と書きます．
 また&*の直後に''(optional)''と書くと折りたたまれた状態で表示されます．
 
+編集欄で節の見出しの行の''Tab''は&*を1つ増やし，''Shift+Tab''は1つ減らします．''(end)''の&*の数は直らないので，段を変えたときは合わせてください．
+
 &wikiexample{
 *パスタの作り方について
 **材料
@@ -3277,6 +3339,14 @@ Press ''Ctrl+Space'', ''Ctrl+,(comma)'' or ''Alt+/(slash)'' while editing the wi
 油をひく そして複数行にわたり...}
 ++きざんだ材料をいれる
 }
+
+編集欄では，箇条書きの行で''Enter''を押すと次の行にも同じ記号が入ります(引用の&>も続きます)．
+''Tab''で記号が1つ増え(1段下がる)，''Shift+Tab''で1つ減ります．記号が1つの項目で''Shift+Tab''を押すと，記号を外して段落に戻ります．
+ふつうの段落の行で''Tab''を押すと，箇条書きの項目になります．
+段を変えた項目の記号は，移った先の直前の項目に合わせます(&-と&+が入れ替わって，箇条書きが分かれないように)．
+中身が空の項目で''Enter''を押すと1段上がり，記号が1つだけなら記号が消えます．
+記号のあとに""{""を書いて複数行にした項目の中では，記号を足しません．
+くわしくは[[ページの操作:../../PageMenu#編集]]を見てください．
 
 *関連リスト
 ある項目とその項目の説明のような，対応関係を列挙したもの(関連リスト)を記述できます．
@@ -3443,6 +3513,8 @@ To mark the end of a section, write as many &* from the start of the line as the
 of the section you want to end, and write ''(end)'' right after them.
 Writing ''(optional)'' right after the &* shows the section folded.
 
+In the edit box, ''Tab'' on the heading line of a section adds one &* and ''Shift+Tab'' removes one. The number of &* of ''(end)'' is not changed, so match it when you change the level.
+
 &wikiexample{
 *How to make pasta
 **Ingredients
@@ -3483,6 +3555,14 @@ Writing ''(optional)'' right after the &- or &+ shows the list folded.
 and add oil, over several lines...}
 ++Add the chopped ingredients
 }
+
+In the edit box, pressing ''Enter'' on a list item puts the same symbol on the next line too (the &> of a quote continues too).
+''Tab'' adds one symbol (one level down) and ''Shift+Tab'' removes one. ''Shift+Tab'' on an item with one symbol removes it and makes it a paragraph again.
+Pressing ''Tab'' on a plain paragraph line makes it a list item.
+An item moved to another level takes the symbol of the item just before it on that level (so that &- and &+ do not swap and split the list).
+Pressing ''Enter'' on an empty item moves it one level up, and removes the symbol when there is only one.
+Inside an item made into several lines by writing ""{"" after the symbol, no symbol is added.
+See [[Page menu:../../PageMenu#Edit]] for more.
 
 *Description lists
 You can write a list of pairs, such as an item and its description
