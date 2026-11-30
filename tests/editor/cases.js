@@ -220,7 +220,7 @@ var CASES = [
     ['md-tab-fence-whole-sel', 'markdown', 'Tab',   '⟦```\nx\n```⟧', '⟦```\n    x\n```⟧'],
     ['md-tab-fence-opener',    'markdown', 'Tab',   '段落\n\n‸```\nprint(1)\n```', 'swallow'],
     ['md-tab-fence-opener-end','markdown', 'Tab',   '```‸\nx\n```', 'swallow'],
-    ['md-stab-fence-edge',     'markdown', 'S-Tab', '- a\n  ```‸\n  x\n  ```', 'swallow'],
+    ['md-stab-fence-edge',     'markdown', 'S-Tab', '- a\n  ```‸\n  x\n  ```', '- a\n```‸\nx\n```'],
     /* Wiki 記法の CSV の表の行 (行頭が ,) は項目にしない */
     ['wiki-tab-csv',           'wiki', 'Tab',       ',名前,値‸\n,a,1', 'swallow'],
     /* { で複数行を開く行は項目にしない。いちばん外の Shift+Tab で意味が変わるなら何もしない */
@@ -246,5 +246,23 @@ var CASES = [
     ['md-senter-selection',    'markdown', 'S-Enter', '- ⟦a⟧', 'pass'],
     ['md-senter-code',         'markdown', 'S-Enter', '```\n- a‸', 'pass'],
     ['md-senter-para',         'markdown', 'S-Enter', 'abc‸', 'pass'],
-    ['wiki-senter',            'wiki', 'S-Enter',     '-a‸', 'pass']
+    ['wiki-senter',            'wiki', 'S-Enter',     '-a‸', 'pass'],
+
+    /* §12.2 コードブロックの開き・閉じの行の Tab は、ブロックを丸ごと上の項目に出し入れする */
+    ['md-tab-block-into-item', 'markdown', 'Tab',   '- 手順 1\n```‸\nmake\n```', '- 手順 1\n  ```‸\n  make\n  ```'],
+    ['md-tab-block-nested-1',  'markdown', 'Tab',   '- a\n  - b\n```‸\nx\n```', '- a\n  - b\n  ```‸\n  x\n  ```'],
+    ['md-tab-block-nested-2',  'markdown', 'Tab',   '- a\n  - b\n  ```‸\n  x\n  ```', '- a\n  - b\n    ```‸\n    x\n    ```'],
+    ['md-tab-block-deepest',   'markdown', 'Tab',   '- a\n  ```‸\n  x\n  ```', 'swallow'],
+    ['md-stab-block-nested',   'markdown', 'S-Tab', '- a\n  - b\n    ```‸\n    x\n    ```', '- a\n  - b\n  ```‸\n  x\n  ```'],
+    ['md-stab-block-top',      'markdown', 'S-Tab', '```‸\nx\n```', 'swallow'],
+    ['md-tab-block-closer',    'markdown', 'Tab',   '- a\n```\nx\n```‸', '- a\n  ```\n  x\n  ```‸'],
+    ['md-tab-block-unclosed',  'markdown', 'Tab',   '- a\n```‸\nx', '- a\n  ```‸\n  x'],
+    ['md-tab-block-relative',  'markdown', 'Tab',   '1. a\n```‸\nif x:\n    y\n```', '1. a\n   ```‸\n   if x:\n       y\n   ```'],
+    ['md-tab-block-blank-in',  'markdown', 'Tab',   '- a\n```‸\nx\n\ny\n```', '- a\n  ```‸\n  x\n\n  y\n  ```'],
+    ['md-tab-block-blank-above','markdown', 'Tab',  '- a\n\n```‸\nx\n```', '- a\n\n  ```‸\n  x\n  ```'],
+    ['md-tab-block-after-cont','markdown', 'Tab',   '- a\n  続き\n```‸\nx\n```', '- a\n  続き\n  ```‸\n  x\n  ```'],
+    ['md-tab-block-caret0',    'markdown', 'Tab',   '- a\n‸```\nx\n```', '- a\n‸  ```\n  x\n  ```'],
+    ['md-tab-block-heading',   'markdown', 'Tab',   '- a\n## B\n```‸\nx\n```', 'swallow'],
+    ['md-tab-block-quote',     'markdown', 'Tab',   '- a\n> ```‸\n> x\n> ```', 'swallow'],
+    ['md-tab-block-tilde',     'markdown', 'Tab',   '- a\n~~~‸\nx\n~~~', '- a\n  ~~~‸\n  x\n  ~~~']
 ];

@@ -3476,7 +3476,7 @@ function autoIndentWikiBraceStep(line, open) {
  * 行ごとに、記号を足したり項目と見たりしてはいけない行か (コードの行) を表にする。
  * コードの行は {indent: 桁, kind: 種類}、ふつうの行は null。種類は 'front' (フロントマター)、
  * 'fence' (コードブロック)、'quote' (引用の中のコードブロック)、'brace' (Wiki 記法の {…} の中)。
- * コードブロックの開きと閉じの行には edge: true を付ける。
+ * コードブロックの開きと閉じの行には edge: true を付け、ブロックごとに番号 (block) を振る。
  *   Markdown: フロントマターの行 (桁 0) と、コードブロックの行 (開きの行の字下げの桁)
  *   Wiki 記法: 閉じていない { の中で始まる行 (-{…} の続き、&pre{…} の中)。項目の続きなので桁 1
  * 字下げのあるコードブロックは項目の中身 (子) で、箇条書きを終わらせない。字下げの無い
@@ -3511,6 +3511,7 @@ function autoIndentCodeMap(lines, notation) {
     var fence = null;
     var fenceIndent = 0;
     var fenceKind = 'fence';
+    var block = 0;
     for(; i < lines.length; i++) {
 	var f = autoIndentFence(lines[i]);
 	if(fence === null) {
@@ -3518,10 +3519,11 @@ function autoIndentCodeMap(lines, notation) {
 		fence = f;
 		fenceIndent = autoIndentColumns(/^[ \t]*/.exec(lines[i])[0]);
 		fenceKind = /^[ \t]*>/.test(lines[i]) ? 'quote' : 'fence';
-		map[i] = {indent: fenceIndent, kind: fenceKind, edge: true};
+		block++;
+		map[i] = {indent: fenceIndent, kind: fenceKind, edge: true, block: block};
 	    }
 	} else {
-	    map[i] = {indent: fenceIndent, kind: fenceKind};
+	    map[i] = {indent: fenceIndent, kind: fenceKind, block: block};
 	    if(f && f.mark === fence.mark && f.length >= fence.length && autoIndentIsBlank(f.rest)) {
 		map[i].edge = true;
 		fence = null;
@@ -4167,6 +4169,85 @@ function autoIndentShiftCode(text, lines, lineStarts, start, end, startLine, end
     return autoIndentReplaceLines(text, lines, lineStarts, startLine, endLine, newLines, start, end);
 }
 
+/* lines[index] を含むコードブロックの行の範囲 {first, last} (閉じが無ければ文書の終わりまで) */
+function autoIndentFenceBlock(lines, index, notation) {
+    var block = autoIndentCodeAt(lines, index, notation).block;
+    var first = index;
+    var last = index;
+    while(first > 0 && autoIndentCodeAt(lines, first - 1, notation) &&
+	  autoIndentCodeAt(lines, first - 1, notation).block === block)
+	first--;
+    while(last + 1 < lines.length && autoIndentCodeAt(lines, last + 1, notation) &&
+	  autoIndentCodeAt(lines, last + 1, notation).block === block)
+	last++;
+    return {first: first, last: last};
+}
+
+/*
+ * コードブロック (開きの行 opener) を入れられる段の桁の並び (浅い順)。すぐ上の項目とその親たちの
+ * 中身の位置。すぐ上の項目は、上へたどって空行・字下げのある続きの行・字下げのあるコードの行を
+ * 飛ばして最初に見つかる項目。字下げの無い箇条書きでない行・引用・字下げの無いコードブロックに
+ * 当たったら項目は無い (空の並び)。
+ */
+function autoIndentBlockLevels(lines, opener, notation) {
+    var item = -1;
+    for(var i = opener - 1; i >= 0; i--) {
+	if(autoIndentIsBlank(lines[i]))
+	    continue;
+	var code = autoIndentCodeAt(lines, i, notation);
+	if(code) {
+	    if(code.indent > 0)
+		continue;
+	    break;
+	}
+	var p = autoIndentParseAt(lines, i, notation);
+	if(p.isList) {
+	    item = i;
+	    break;
+	}
+	if(p.isQuote || autoIndentLeadingColumns(lines[i]) === 0)
+	    break;
+    }
+    var levels = [];
+    for(var j = item; j >= 0; j = autoIndentFindParent(lines, j, notation))
+	levels.unshift(autoIndentChildDepth(autoIndentParseAt(lines, j, notation), notation));
+    return levels;
+}
+
+/*
+ * コードブロックの開き・閉じの行の Tab / Shift+Tab (spec §12.2)。開きから閉じまでを丸ごと、
+ * 段 (autoIndentBlockLevels() と字下げ 0) の 1 つ深い (浅い) 位置へ動かす。開きと閉じと中の行を
+ * 同じ桁だけ動かすので、片方だけ下がってブロックが閉じなくなることは無い。空行はそのまま。
+ * 動かせなければ null。
+ */
+function autoIndentShiftBlock(text, lines, lineStarts, start, end, index, notation, direction) {
+    var range = autoIndentFenceBlock(lines, index, notation);
+    var current = autoIndentCodeAt(lines, range.first, notation).indent;
+    var levels = autoIndentBlockLevels(lines, range.first, notation);
+    var target = -1;
+    var k;
+    if(direction > 0) {
+	for(k = 0; k < levels.length; k++) {
+	    if(levels[k] > current) {
+		target = levels[k];
+		break;
+	    }
+	}
+    } else {
+	levels.unshift(0);
+	for(k = 0; k < levels.length; k++) {
+	    if(levels[k] < current && levels[k] > target)
+		target = levels[k];
+	}
+    }
+    if(target < 0)
+	return null;
+    var newLines = [];
+    for(k = range.first; k <= range.last; k++)
+	newLines.push(autoIndentIsBlank(lines[k]) ? lines[k] : autoIndentShiftWhitespace(lines[k], target - current));
+    return autoIndentReplaceLines(text, lines, lineStarts, range.first, range.last, newLines, start, end);
+}
+
 /* 表の行 (行頭の空白のあとが |) */
 function autoIndentIsTableRow(line) {
     return /^[ \t]*\|/.test(line);
@@ -4318,7 +4399,8 @@ function autoIndentIsParagraphLine(lines, index, notation) {
  * Tab はいつも欄の中で働き、「1 段深く」(Shift+Tab は「1 段浅く」) にそろえる。選択
  * (無ければカーソルの行) を次の順に見て、最初に当たったもので決める。
  *   1. 箇条書きの項目を含む: 段を変える (いちばん外の Shift+Tab は段落に戻す)
- *   2. コードの行: 字下げ
+ *   2. コードの行: 字下げ。コードブロックの開き・閉じの行 (1 行の中の選択) なら、ブロックを
+ *      丸ごと上の項目に出し入れする (spec §12.2)
  *   3. 表の行 (1 行の中の選択): 次の (前の) セルへ
  *   4. 見出しの行 (1 行の中の選択): 段を変える
  *   5. 段落の行: Tab で箇条書きの項目にする
@@ -4375,6 +4457,12 @@ function autoIndentShift(text, start, end, notation, direction) {
 	if(autoIndentCodeFloor(lines, i, notation) >= 0)
 	    return autoIndentShiftCode(text, lines, lineStarts, start, end, startLine, endLine, notation, direction) ||
 		swallow;
+    }
+    /* 2b. コードブロックの開き・閉じの行 (1 行の中の選択): ブロックを丸ごと項目に出し入れする */
+    if(startLine === endLine) {
+	var edge = autoIndentCodeAt(lines, startLine, notation);
+	if(edge && edge.kind === 'fence' && edge.edge)
+	    return autoIndentShiftBlock(text, lines, lineStarts, start, end, startLine, notation, direction) || swallow;
     }
 
     var line = lines[startLine];
