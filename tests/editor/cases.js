@@ -60,5 +60,31 @@ var CASES = [
     ['md-enter-fullwidth',     'markdown', 'Enter', '　段落‸', 'pass'],
     ['md-enter-plain',         'markdown', 'Enter', 'abc‸', 'pass'],
     ['md-enter-empty-text',    'markdown', 'Enter', '‸', 'pass'],
-    ['md-enter-long',          'markdown', 'Enter', LONG_MD + '- a‸', LONG_MD + '- a\n- ‸', {maxMs: 50}]
+    ['md-enter-long',          'markdown', 'Enter', LONG_MD + '- a‸', LONG_MD + '- a\n- ‸', {maxMs: 50}],
+
+    /* Markdown の Tab / Shift+Tab (spec §4.2) */
+    ['md-tab-basic',           'markdown', 'Tab',   '- a\n- b‸', '- a\n  - b‸'],
+    ['md-tab-caret-mid',       'markdown', 'Tab',   '- a\n- b‸c', '- a\n  - b‸c'],
+    ['md-tab-under-ordered',   'markdown', 'Tab',   '1. a\n- b‸', '1. a\n   - b‸'],
+    ['md-tab-ordered-self',    'markdown', 'Tab',   '1. a\n2. b‸', '1. a\n   1. b‸'],
+    ['md-tab-adopt',           'markdown', 'Tab',   '- a\n  * x\n- b‸', '- a\n  * x\n  * b‸'],
+    ['md-tab-no-parent',       'markdown', 'Tab',   '- a‸', 'swallow'],
+    ['md-tab-subtree',         'markdown', 'Tab',   '- a\n- b‸\n  - c\n- d', '- a\n  - b‸\n    - c\n- d'],
+    ['md-tab-heading-stop',    'markdown', 'Tab',   '## A\n- a\n## B\n- b‸', 'swallow'],
+    ['md-tab-blank-between',   'markdown', 'Tab',   '- a\n\n- b‸', '- a\n\n  - b‸'],
+    ['md-tab-paragraph',       'markdown', 'Tab',   'text‸', 'pass'],
+    ['md-tab-quote-only',      'markdown', 'Tab',   '> a‸', 'pass'],
+    ['md-tab-in-fence',        'markdown', 'Tab',   '```\n- a\n- b‸', 'pass'],
+    ['md-tab-partial',         'markdown', 'Tab',   '  - 子‸', 'swallow'],
+    ['md-stab-basic',          'markdown', 'S-Tab', '- a\n  - b‸', '- a\n- b‸'],
+    ['md-stab-adopt-parent',   'markdown', 'S-Tab', '1. a\n   - b‸', '1. a\n2. b‸'],
+    ['md-stab-top',            'markdown', 'S-Tab', '- a‸', 'swallow'],
+    ['md-stab-partial',        'markdown', 'S-Tab', '  - 子‸', 'swallow'],
+    ['md-stab-subtree',        'markdown', 'S-Tab', '- a\n  - b‸\n    - c', '- a\n- b‸\n  - c'],
+    ['md-stab-tabchar',        'markdown', 'S-Tab', '- a\n\t- b‸', '- a\n- b‸'],
+    ['md-tab-multi',           'markdown', 'Tab',   '- a\n⟦- b\n- c⟧', '- a\n⟦  - b\n  - c⟧'],
+    ['md-tab-multi-midline',   'markdown', 'Tab',   '- a\n- b⟦b\n- c⟧c', '- a\n  - b⟦b\n  - c⟧c'],
+    ['md-tab-multi-blank',     'markdown', 'Tab',   '- a\n⟦- b\n\n- c⟧', '- a\n⟦  - b\n\n  - c⟧'],
+    ['md-tab-multi-nolist',    'markdown', 'Tab',   '⟦a\nb⟧', 'pass'],
+    ['md-tab-long',            'markdown', 'Tab',   LONG_MD + '- a\n- b‸', LONG_MD + '- a\n  - b‸', {maxMs: 50}]
 ];

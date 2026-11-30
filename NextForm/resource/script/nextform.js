@@ -3558,6 +3558,147 @@ function autoIndentNewline(text, start, end, notation) {
     return autoIndentEdit(start, start, replacement, start + replacement.length);
 }
 
+/* 位置 position の行の番号 */
+function autoIndentLineIndex(text, position) {
+    var index = 0;
+    for(var i = text.indexOf('\n'); i >= 0 && i < position; i = text.indexOf('\n', i + 1))
+	index++;
+    return index;
+}
+
+/* 子を入れ子にするときの字下げ (Markdown は記号のあとの中身の位置) */
+function autoIndentChildDepth(p, notation) {
+    var marker = p.number !== null ? String(p.number) + p.delim : p.marker;
+    return autoIndentColumns(p.indent) + marker.length + p.space.length;
+}
+
+/*
+ * lines[index] の項目の子 (すぐ下に続く、より深い行と続きの行) の最後の行の番号。
+ * 間の空行は含めるが、末尾の空行は含めない。
+ */
+function autoIndentSubtreeEnd(lines, index, notation) {
+    var depth = autoIndentDepth(autoIndentParseAt(lines, index, notation), notation);
+    var last = index;
+    for(var i = index + 1; i < lines.length; i++) {
+	if(autoIndentIsBlank(lines[i]))
+	    continue;
+	var p = autoIndentParseAt(lines, i, notation);
+	if(autoIndentIsBoundary(lines[i], p, notation))
+	    break;
+	if(autoIndentDepth(p, notation) <= depth)
+	    break;
+	last = i;
+    }
+    return last;
+}
+
+/* 1 行の字下げを columns 桁 (半角スペース) にし、記号を q (null なら今のまま) にする */
+function autoIndentRebuildLine(line, columns, q, notation) {
+    var p = autoIndentParseLine(line, notation);
+    var rest = line.slice(p.quote.length + p.indent.length);
+    if(q && p.isList)
+	rest = autoIndentMarkerText(q) + p.content;
+    return p.quote + autoIndentSpaces(columns < 0 ? 0 : columns) + rest;
+}
+
+/*
+ * Tab (direction が 1) / Shift+Tab (-1) を押したときの置き換え。
+ * 箇条書きの行 (か、それを含む選択) でなければ null (今までどおり次の欄へ移る)。
+ * 箇条書きの行だが動かせないときは、本文を変えずにキーを飲み込む置き換えを返す
+ * (次の「保存」ボタンへ移って、続く Enter で保存してしまわないように)。
+ */
+function autoIndentShift(text, start, end, notation, direction) {
+    if(notation !== 'markdown')
+	return null;
+    var lines = text.split('\n');
+    var startLine = autoIndentLineIndex(text, start);
+    var endLine = autoIndentLineIndex(text, end);
+    var lineStarts = [];
+    for(var k = 0, offset = 0; k < lines.length; k++) {
+	lineStarts.push(offset);
+	offset += lines[k].length + 1;
+    }
+    /* 次の行の頭で終わる選択は、その行を含めない */
+    if(endLine > startLine && end === lineStarts[endLine])
+	endLine--;
+
+    if(autoIndentRegion(text, lineStarts[startLine], notation) === 'code')
+	return null;
+
+    var first = -1;
+    for(var i = startLine; i <= endLine; i++) {
+	if(autoIndentParseAt(lines, i, notation).isList) {
+	    first = i;
+	    break;
+	}
+    }
+    if(first < 0)
+	return null;
+
+    var swallow = autoIndentEdit(start, start, '', start, end);
+    var p0 = autoIndentParseAt(lines, first, notation);
+    var depth0 = autoIndentDepth(p0, notation);
+    var target;
+    if(direction > 0) {
+	var sibling = autoIndentPreviousAtDepth(lines, first, depth0, notation);
+	if(sibling < 0)
+	    return swallow;
+	target = autoIndentChildDepth(autoIndentParseAt(lines, sibling, notation), notation);
+    } else {
+	var parent = autoIndentFindParent(lines, first, notation);
+	if(parent < 0)
+	    return swallow;
+	target = autoIndentDepth(autoIndentParseAt(lines, parent, notation), notation);
+    }
+    var delta = target - depth0;
+    var at = autoIndentPreviousAtDepth(lines, first, target, notation);
+    var template = at >= 0 ? autoIndentParseAt(lines, at, notation) : null;
+
+    /* 選んだ範囲の最後の項目の子までを動かす */
+    var lastLine = endLine;
+    for(i = endLine; i >= first; i--) {
+	if(autoIndentParseAt(lines, i, notation).isList) {
+	    lastLine = Math.max(endLine, autoIndentSubtreeEnd(lines, i, notation));
+	    break;
+	}
+    }
+
+    var newLines = [];
+    for(i = first; i <= lastLine; i++) {
+	var line = lines[i];
+	if(autoIndentIsBlank(line)) {
+	    newLines.push(line);
+	    continue;
+	}
+	var p = autoIndentParseAt(lines, i, notation);
+	var q = null;
+	/* 選んだ範囲の、動かす項目と同じ深さの項目は、移った先の記号に合わせる */
+	if(p.isList && i <= endLine && autoIndentDepth(p, notation) === depth0) {
+	    q = autoIndentAdoptMarker(p, template);
+	    template = q;
+	}
+	newLines.push(autoIndentRebuildLine(line, autoIndentColumns(p.indent) + delta, q, notation));
+    }
+
+    /* 選択とカーソルを、乗っている行の長さの増減の分だけずらす (行頭は行頭のまま) */
+    var blockStart = lineStarts[first];
+    var map = function(position) {
+	var index = autoIndentLineIndex(text, position);
+	if(index < first || index > lastLine)
+	    return position;
+	var column = position - lineStarts[index];
+	var newLine = newLines[index - first];
+	if(column > 0)
+	    column = Math.min(Math.max(0, column + newLine.length - lines[index].length), newLine.length);
+	var result = blockStart;
+	for(var j = first; j < index; j++)
+	    result += newLines[j - first].length + 1;
+	return result + column;
+    };
+    var blockEnd = lineStarts[lastLine] + lines[lastLine].length;
+    return autoIndentEdit(blockStart, blockEnd, newLines.join('\n'), map(start), map(end));
+}
+
 var LANGUAGE = {
     'ja' : {
 	'Select all': 'すべて選択',
