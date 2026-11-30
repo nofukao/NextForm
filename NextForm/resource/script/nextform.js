@@ -1610,10 +1610,14 @@ Element.prototype.wikiHelperCompletionSetup = function() {
     });
 
     textarea.observe('keyup', function(event) {
-	/* オートインデントが記号を入れた直後は、その記号に窓を開かない (autoIndentApply()) */
+	/*
+	 * オートインデントが書き換えた直後は、その記号に窓を開かず、開いていた窓も閉じる
+	 * (古い候補が残ると、続く ↓ が行の移動ではなく候補の選択に取られる。autoIndentApply())
+	 */
 	if(textarea.autoIndentInserted) {
 	    textarea.autoIndentInserted = false;
 	    lastTextareaValue = textarea.value;
+	    wikiHelperCompletionWindowClose();
 	    return;
 	}
 	if(completionEnable || wikiHelperCompletionEnableTemporary) {
@@ -3325,7 +3329,7 @@ function autoIndentIsBlank(line) {
  * 文字の数が深さ)。引用は行頭の >。行頭が空白の行は整形済みテキスト (indent に入る)。
  */
 function autoIndentParseLine(line, notation) {
-    var result = {quote: '', indent: '', marker: null, number: null, delim: '', space: '',
+    var result = {quote: '', indent: '', marker: null, number: null, numberText: '', delim: '', space: '',
 		  check: '', content: '', isList: false, isQuote: false};
     var rest = line;
     var m;
@@ -3368,6 +3372,7 @@ function autoIndentParseLine(line, notation) {
 	result.marker = m[1];
     } else {
 	result.number = parseInt(m[2], 10);
+	result.numberText = m[2];
 	result.delim = m[3];
     }
     result.space = m[4];
@@ -3401,9 +3406,120 @@ function autoIndentParseAt(lines, index, notation) {
     return p;
 }
 
+/* 箇条書きの記号 (番号つきは書いたとおりの番号と区切り) */
+function autoIndentMarker(p) {
+    return p.number !== null ? p.numberText + p.delim : p.marker;
+}
+
 /* 箇条書きの項目の記号から中身の前まで (記号・空白・チェックボックス) */
 function autoIndentMarkerText(p) {
-    return (p.number !== null ? p.number + p.delim : p.marker) + p.space + p.check;
+    return autoIndentMarker(p) + p.space + p.check;
+}
+
+/* 番号 number を書く。もとの番号 like が 0 で始まっていれば、同じ桁に 0 で揃える (01 → 02) */
+function autoIndentFormatNumber(number, like) {
+    var text = String(number);
+    if(like && like.length > 1 && like.charAt(0) === '0') {
+	while(text.length < like.length)
+	    text = '0' + text;
+    }
+    return text;
+}
+
+/*
+ * Wiki 記法の 1 行の { と } を数え、行の終わりで開いている数を返す (open は行の頭で
+ * 開いている数)。複数行を開く { は、行頭の記号の直後のもの (-{ :{ ++{) と、関数の直後の
+ * もの (&pre{ &color(red){) だけ。囲みの外の文中の { (「function() {」) と、記号を逃がした
+ * &{ は数えない。囲みの中では { と } の組を数える。
+ */
+function autoIndentWikiBraceStep(line, open) {
+    var rest = line;
+    var m = /^[-+:>*]*(\{+)/.exec(rest);
+    if(m) {
+	open += m[1].length;
+	rest = rest.slice(m[0].length);
+    }
+    var token = /&[A-Za-z0-9_]+(?:\([^)]*\))?\{*|&[\s\S]|\{|\}/g;
+    while((m = token.exec(rest)) !== null) {
+	var t = m[0];
+	if(t === '{') {
+	    if(open > 0)
+		open++;
+	} else if(t === '}') {
+	    if(open > 0)
+		open--;
+	} else if(/^&[A-Za-z0-9_]/.test(t)) {
+	    open += t.length - t.replace(/\{+$/, '').length;
+	}
+    }
+    return open;
+}
+
+/*
+ * 行ごとに、記号を足したり項目と見たりしてはいけない行か (コードの行) を表にする。
+ * コードの行は {indent: 桁}、ふつうの行は null。
+ *   Markdown: フロントマターの行 (桁 0) と、コードブロックの行 (開きの行の字下げの桁)
+ *   Wiki 記法: 閉じていない { の中で始まる行 (-{…} の続き、&pre{…} の中)。項目の続きなので桁 1
+ * 字下げのあるコードブロックは項目の中身 (子) で、箇条書きを終わらせない。字下げの無い
+ * コードブロックとフロントマターは箇条書きを終わらせる。
+ */
+function autoIndentCodeMap(lines, notation) {
+    var map = [];
+    var i;
+    for(i = 0; i < lines.length; i++)
+	map.push(null);
+    if(notation === 'wiki') {
+	var open = 0;
+	for(i = 0; i < lines.length; i++) {
+	    if(open > 0)
+		map[i] = {indent: 1};
+	    open = autoIndentWikiBraceStep(lines[i], open);
+	}
+	return map;
+    }
+    i = 0;
+    if(lines.length > 1 && /^---[ \t]*$/.test(lines[0])) {
+	for(var c = 1; c < lines.length; c++) {
+	    if(/^(---|\.\.\.)[ \t]*$/.test(lines[c]))
+		break;
+	}
+	if(c < lines.length) {
+	    for(var k = 0; k <= c; k++)
+		map[k] = {indent: 0};
+	    i = c + 1;
+	}
+    }
+    var fence = null;
+    var fenceIndent = 0;
+    for(; i < lines.length; i++) {
+	var f = autoIndentFence(lines[i]);
+	if(fence === null) {
+	    if(f) {
+		fence = f;
+		fenceIndent = autoIndentColumns(/^[ \t]*/.exec(lines[i])[0]);
+		map[i] = {indent: fenceIndent};
+	    }
+	} else {
+	    map[i] = {indent: fenceIndent};
+	    if(f && f.mark === fence.mark && f.length >= fence.length && autoIndentIsBlank(f.rest))
+		fence = null;
+	}
+    }
+    return map;
+}
+
+/* lines[index] がコードの行なら {indent: 桁}。表は lines に覚えておく (1 回の判定で何度も引くため) */
+function autoIndentCodeAt(lines, index, notation) {
+    if(!lines.autoIndentCodeMap || lines.autoIndentCodeNotation !== notation) {
+	lines.autoIndentCodeMap = autoIndentCodeMap(lines, notation);
+	lines.autoIndentCodeNotation = notation;
+    }
+    return lines.autoIndentCodeMap[index];
+}
+
+/* 行頭の空白の桁 (引用の > の前まで) */
+function autoIndentLeadingColumns(line) {
+    return autoIndentColumns(/^[ \t]*/.exec(line)[0]);
 }
 
 /* コードブロックの境目の行 (``` か ~~~ が 3 つ以上) */
@@ -3424,13 +3540,9 @@ function autoIndentFence(line) {
 function autoIndentRegion(text, position, notation) {
     if(notation === 'wiki') {
 	var open = 0;
-	for(var w = 0; w < position; w++) {
-	    var c = text.charAt(w);
-	    if(c === '{')
-		open++;
-	    else if(c === '}' && open > 0)
-		open--;
-	}
+	var upto = text.slice(0, position).split('\n');
+	for(var w = 0; w < upto.length; w++)
+	    open = autoIndentWikiBraceStep(upto[w], open);
 	return open > 0 ? 'code' : null;
     }
     var lineStart = text.lastIndexOf('\n', position - 1) + 1;
@@ -3477,17 +3589,26 @@ function autoIndentDepth(p, notation) {
 }
 
 /*
- * 探すのをやめる行か。
- *   Markdown: 字下げの無い、箇条書きでない行 (見出し・段落) と、コードブロックの境目の行
+ * 探すのをやめる行か (コードの行は autoIndentScanCode() が先に見る)。
+ *   Markdown: 字下げの無い、箇条書きでない行 (見出し・段落)
  *   Wiki 記法: 箇条書きでない行 (記号の無い行で箇条書きが終わる)
  * 空行は、Markdown では飛ばし、Wiki 記法では箇条書きを終わらせる (autoIndentSkipsBlank())。
  */
 function autoIndentIsBoundary(line, p, notation) {
     if(notation === 'wiki')
 	return !p.isList;
-    if(autoIndentFence(line))
-	return true;
     return !p.isList && p.indent === '' && !p.isQuote;
+}
+
+/*
+ * 上へたどるときのコードの行の扱い。'skip' (項目の中身なので飛ばす)、'stop' (箇条書きを
+ * 終わらせるので探すのをやめる)、null (コードの行ではない)。
+ */
+function autoIndentScanCode(lines, index, notation) {
+    var code = autoIndentCodeAt(lines, index, notation);
+    if(!code)
+	return null;
+    return code.indent > 0 ? 'skip' : 'stop';
 }
 
 function autoIndentSkipsBlank(notation) {
@@ -3501,6 +3622,11 @@ function autoIndentSkipsBlank(notation) {
 function autoIndentFindParent(lines, index, notation) {
     var depth = autoIndentDepth(autoIndentParseAt(lines, index, notation), notation);
     for(var i = index - 1; i >= 0; i--) {
+	var code = autoIndentScanCode(lines, i, notation);
+	if(code === 'skip')
+	    continue;
+	if(code === 'stop')
+	    return -1;
 	if(autoIndentIsBlank(lines[i])) {
 	    if(autoIndentSkipsBlank(notation))
 		continue;
@@ -3521,6 +3647,11 @@ function autoIndentFindParent(lines, index, notation) {
  */
 function autoIndentPreviousAtDepth(lines, index, depth, notation) {
     for(var i = index - 1; i >= 0; i--) {
+	var code = autoIndentScanCode(lines, i, notation);
+	if(code === 'skip')
+	    continue;
+	if(code === 'stop')
+	    return -1;
 	if(autoIndentIsBlank(lines[i])) {
 	    if(autoIndentSkipsBlank(notation))
 		continue;
@@ -3546,13 +3677,16 @@ function autoIndentPreviousAtDepth(lines, index, depth, notation) {
  * CommonMark では、同じ深さでも記号が違うと別の箇条書きに分かれるため。
  */
 function autoIndentAdoptMarker(p, template) {
-    var q = {marker: p.marker, number: p.number, delim: p.delim, space: p.space, check: p.check};
+    var q = {marker: p.marker, number: p.number, numberText: p.numberText, delim: p.delim,
+	     space: p.space, check: p.check};
     if(template) {
 	q.marker = template.marker;
 	q.number = template.number !== null ? template.number + 1 : null;
+	q.numberText = template.number !== null ? autoIndentFormatNumber(q.number, template.numberText) : '';
 	q.delim = template.delim;
     } else if(q.number !== null) {
 	q.number = 1;
+	q.numberText = '1';
     }
     return q;
 }
@@ -3581,11 +3715,11 @@ function autoIndentNewline(text, start, end, notation) {
     var index = text.slice(0, lineStart).split('\n').length - 1;
     var leading = /^[ \t]*/.exec(line)[0];
 
-    /* コードブロックとフロントマターの中では字下げだけ保つ */
+    /* コードブロックとフロントマターの中では字下げだけ保つ (タブはタブのまま写す) */
     if(autoIndentRegion(text, start, notation) === 'code') {
 	if(leading === '' || column < leading.length)
 	    return null;
-	var keep = '\n' + autoIndentSpaces(autoIndentColumns(leading));
+	var keep = '\n' + leading;
 	return autoIndentEdit(start, start, keep, start + keep.length);
     }
 
@@ -3623,18 +3757,19 @@ function autoIndentNewline(text, start, end, notation) {
 	}
 	var next = p.quote + autoIndentSpaces(autoIndentColumns(p.indent));
 	if(p.isList) {
-	    var n = {marker: p.marker, number: (p.number !== null ? p.number + 1 : null), delim: p.delim,
-		     space: p.space, check: (p.check !== '' ? '[ ]' + p.check.slice(3) : '')};
+	    var n = {marker: p.marker, number: (p.number !== null ? p.number + 1 : null),
+		     numberText: (p.number !== null ? autoIndentFormatNumber(p.number + 1, p.numberText) : ''),
+		     delim: p.delim, space: p.space, check: (p.check !== '' ? '[ ]' + p.check.slice(3) : '')};
 	    next += autoIndentMarkerText(n);
 	}
 	replacement = '\n' + next;
 	return autoIndentEdit(start, start, replacement, start + replacement.length);
     }
 
-    /* 箇条書きでない字下げの行は、同じ字下げで改行する */
+    /* 箇条書きでない字下げの行は、同じ字下げで改行する (行頭の空白をそのまま写す) */
     if(leading === '')
 	return null;
-    replacement = '\n' + autoIndentSpaces(autoIndentColumns(leading));
+    replacement = '\n' + leading;
     return autoIndentEdit(start, start, replacement, start + replacement.length);
 }
 
@@ -3646,30 +3781,47 @@ function autoIndentLineIndex(text, position) {
     return index;
 }
 
-/* 子を入れ子にするときの字下げ (Markdown は記号のあとの中身の位置) */
-function autoIndentChildDepth(p, notation) {
-    var marker = p.number !== null ? String(p.number) + p.delim : p.marker;
-    return autoIndentColumns(p.indent) + marker.length + p.space.length;
+/* 子を入れ子にするときの字下げ (Markdown は記号のあとの中身の位置。p の字下げを depth とみなす) */
+function autoIndentChildDepth(p, notation, depth) {
+    if(depth === undefined)
+	depth = autoIndentColumns(p.indent);
+    return depth + autoIndentMarker(p).length + p.space.length;
 }
 
 /*
  * lines[index] の項目の子 (すぐ下に続く、より深い行と続きの行) の最後の行の番号。
  * 間の空行は含めるが、末尾の空行は含めない。
+ *   Markdown: 項目より深い字下げの行 (箇条書きは記号の前の桁、そのほかは行頭の空白の桁)。
+ *             項目より深く字下げしたコードブロックは閉じまで子
+ *   Wiki 記法: より深い項目と、{…} で複数行にした項目の続き
  */
 function autoIndentSubtreeEnd(lines, index, notation) {
     var depth = autoIndentDepth(autoIndentParseAt(lines, index, notation), notation);
     var last = index;
     for(var i = index + 1; i < lines.length; i++) {
+	var code = autoIndentCodeAt(lines, i, notation);
+	if(code) {
+	    if(notation === 'wiki' || code.indent > depth) {
+		last = i;
+		continue;
+	    }
+	    break;
+	}
 	if(autoIndentIsBlank(lines[i])) {
 	    if(autoIndentSkipsBlank(notation))
 		continue;
 	    break;
 	}
 	var p = autoIndentParseAt(lines, i, notation);
-	if(autoIndentIsBoundary(lines[i], p, notation))
+	if(notation === 'wiki') {
+	    if(!p.isList || autoIndentDepth(p, notation) <= depth)
+		break;
+	} else if(p.isList) {
+	    if(autoIndentDepth(p, notation) <= depth)
+		break;
+	} else if(autoIndentLeadingColumns(lines[i]) <= depth) {
 	    break;
-	if(autoIndentDepth(p, notation) <= depth)
-	    break;
+	}
 	last = i;
     }
     return last;
@@ -3685,14 +3837,34 @@ function autoIndentRebuildLine(line, columns, q, notation) {
 }
 
 /*
+ * 行頭の空白だけを delta 桁動かす (記号も引用の > も見ない。コードの行と項目の続きの行)。
+ * 行頭にタブがあれば、桁を数えて半角スペースに揃える (タブの前に空白を足しても桁が動かないため)。
+ */
+function autoIndentShiftWhitespace(line, delta) {
+    if(delta === 0)
+	return line;
+    var leading = /^[ \t]*/.exec(line)[0];
+    if(leading.indexOf('\t') >= 0) {
+	var columns = autoIndentColumns(leading) + delta;
+	return autoIndentSpaces(columns < 0 ? 0 : columns) + line.slice(leading.length);
+    }
+    if(delta > 0)
+	return autoIndentSpaces(delta) + line;
+    return line.slice(Math.min(leading.length, -delta));
+}
+
+/*
  * Markdown の Tab / Shift+Tab で、lines[first..lastLine] を書き直した行の並び。
  * 動かせないときは null。Tab は上の同じ深さの項目の中身の位置まで、Shift+Tab は
- * 親と同じ位置まで、範囲の行をまとめて同じ桁だけ動かす (空行はそのまま)。
+ * 親と同じ位置まで動かす (空行はそのまま)。
  * 選んだ範囲 (endLine まで) の、動かす項目と同じ深さの項目は、移った先の記号に合わせる。
+ * その下の子と続きの行は、親の中身の位置が変わった分だけ動かす (記号の幅が変わっても
+ * 子のまま)。コードの行は行頭の空白だけを動かし、中の記号や > には触らない。
  */
 function autoIndentShiftMarkdown(lines, first, endLine, lastLine, direction) {
     var notation = 'markdown';
-    var depth0 = autoIndentDepth(autoIndentParseAt(lines, first, notation), notation);
+    var p0 = autoIndentParseAt(lines, first, notation);
+    var depth0 = autoIndentDepth(p0, notation);
     var target;
     if(direction > 0) {
 	var sibling = autoIndentPreviousAtDepth(lines, first, depth0, notation);
@@ -3709,6 +3881,7 @@ function autoIndentShiftMarkdown(lines, first, endLine, lastLine, direction) {
     var at = autoIndentPreviousAtDepth(lines, first, target, notation);
     var template = at >= 0 ? autoIndentParseAt(lines, at, notation) : null;
 
+    var childDelta = delta;
     var newLines = [];
     for(var i = first; i <= lastLine; i++) {
 	var line = lines[i];
@@ -3716,13 +3889,21 @@ function autoIndentShiftMarkdown(lines, first, endLine, lastLine, direction) {
 	    newLines.push(line);
 	    continue;
 	}
-	var p = autoIndentParseAt(lines, i, notation);
-	var q = null;
-	if(p.isList && i <= endLine && autoIndentDepth(p, notation) === depth0) {
-	    q = autoIndentAdoptMarker(p, template);
-	    template = q;
+	if(autoIndentCodeAt(lines, i, notation)) {
+	    newLines.push(autoIndentShiftWhitespace(line, childDelta));
+	    continue;
 	}
-	newLines.push(autoIndentRebuildLine(line, autoIndentColumns(p.indent) + delta, q, notation));
+	var p = autoIndentParseAt(lines, i, notation);
+	if(p.isList && i <= endLine && autoIndentDepth(p, notation) === depth0) {
+	    var q = autoIndentAdoptMarker(p, template);
+	    template = q;
+	    newLines.push(autoIndentRebuildLine(line, target, q, notation));
+	    childDelta = autoIndentChildDepth(q, notation, target) - autoIndentChildDepth(p, notation, depth0);
+	} else if(p.isList || (p0.isQuote && p.isQuote)) {
+	    newLines.push(autoIndentRebuildLine(line, autoIndentColumns(p.indent) + childDelta, null, notation));
+	} else {
+	    newLines.push(autoIndentShiftWhitespace(line, childDelta));
+	}
     }
     return newLines;
 }
@@ -3744,6 +3925,8 @@ function autoIndentShiftWiki(lines, first, endLine, lastLine, direction) {
     var oldSymbol = null;
     var newSymbol = null;
     for(var i = first; i <= lastLine; i++) {
+	if(autoIndentCodeAt(work, i, notation))
+	    continue;
 	var p = autoIndentParseAt(work, i, notation);
 	if(!p.isList)
 	    continue;
@@ -3807,9 +3990,12 @@ function autoIndentShift(text, start, end, notation, direction) {
     if(autoIndentRegion(text, lineStarts[startLine], notation) === 'code')
 	return null;
 
+    var isItem = function(index) {
+	return !autoIndentCodeAt(lines, index, notation) && autoIndentParseAt(lines, index, notation).isList;
+    };
     var first = -1;
     for(var i = startLine; i <= endLine; i++) {
-	if(autoIndentParseAt(lines, i, notation).isList) {
+	if(isItem(i)) {
 	    first = i;
 	    break;
 	}
@@ -3820,7 +4006,7 @@ function autoIndentShift(text, start, end, notation, direction) {
     /* 選んだ範囲の最後の項目の子までを動かす */
     var lastLine = endLine;
     for(i = endLine; i >= first; i--) {
-	if(autoIndentParseAt(lines, i, notation).isList) {
+	if(isItem(i)) {
 	    lastLine = Math.max(endLine, autoIndentSubtreeEnd(lines, i, notation));
 	    break;
 	}
@@ -3831,12 +4017,19 @@ function autoIndentShift(text, start, end, notation, direction) {
     if(newLines === null)
 	return autoIndentEdit(start, start, '', start, end);
 
-    /* 選択とカーソルを、乗っている行の長さの増減の分だけずらす (行頭は行頭のまま) */
+    /*
+     * 選択とカーソルを、乗っている行の長さの増減の分だけずらす (行頭は行頭のまま)。
+     * 動かした行より後ろの位置は、書き直した範囲の長さの増減の分だけずらす。
+     */
     var blockStart = lineStarts[first];
+    var blockEnd = lineStarts[lastLine] + lines[lastLine].length;
+    var newText = newLines.join('\n');
     var map = function(position) {
 	var index = autoIndentLineIndex(text, position);
-	if(index < first || index > lastLine)
+	if(index < first)
 	    return position;
+	if(index > lastLine)
+	    return position + newText.length - (blockEnd - blockStart);
 	var column = position - lineStarts[index];
 	var newLine = newLines[index - first];
 	if(column > 0)
@@ -3846,8 +4039,7 @@ function autoIndentShift(text, start, end, notation, direction) {
 	    result += newLines[j - first].length + 1;
 	return result + column;
     };
-    var blockEnd = lineStarts[lastLine] + lines[lastLine].length;
-    return autoIndentEdit(blockStart, blockEnd, newLines.join('\n'), map(start), map(end));
+    return autoIndentEdit(blockStart, blockEnd, newText, map(start), map(end));
 }
 
 /*

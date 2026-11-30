@@ -302,6 +302,28 @@ editorE2E('e2e-completion', EDITOR_WIKI, '-a‸', 'Enter', {}, {
     return {ok: !editorCompletionVisible(), detail: '自動で入れた - に補完の窓が出た'};
 }});
 
+/* 開いていた補完の窓は、自動で書き換えたあとの keyup で閉じる (古い候補を ↓ で選ばないように) */
+E2E_CASES.push({name: 'e2e-completion-stale', run: function() {
+    var textarea = editorMakeTextarea(EDITOR_WIKI);
+    try {
+	textarea.wikiHelperCompletionSetup();
+	textarea.autoIndentSetup();
+	wikiHelperInfo = EDITOR_HELPER_INFO;
+	editorSetState(textarea, editorParse('-x\n-‸'));
+	editorKey(textarea, 'Enter', {}, 'keyup');
+	if(!editorCompletionVisible())
+	    return {ok: false, detail: '前提: 補完の窓が出なかった'};
+	var prevented = editorKey(textarea, 'Enter');
+	if(!prevented || textarea.value !== '-x\n')
+	    return {ok: false, detail: 'Enter で記号が消えなかった: ' + JSON.stringify(textarea.value)};
+	editorKey(textarea, 'Enter', {}, 'keyup');
+	return {ok: !editorCompletionVisible(), detail: '自動で書き換えたあとも補完の窓が残った'};
+    } finally {
+	wikiHelperCompletionWindowClose();
+	editorRemove(textarea);
+    }
+}});
+
 function editorRunAll() {
     var results = [];
     var add = function(name, run) {

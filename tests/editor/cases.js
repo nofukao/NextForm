@@ -126,5 +126,35 @@ var CASES = [
     ['wiki-stab-subtree',      'wiki', 'S-Tab', '-a\n--b‸\n---c', '-a\n-b‸\n--c'],
     ['wiki-tab-multi',         'wiki', 'Tab',   '-a\n⟦-b\n-c⟧', '-a\n⟦--b\n--c⟧'],
     ['wiki-tab-para',          'wiki', 'Tab',   'text‸', 'pass'],
-    ['wiki-enter-long',        'wiki', 'Enter', LONG_WIKI + '-a‸', LONG_WIKI + '-a\n-‸', {maxMs: 50}]
+    ['wiki-enter-long',        'wiki', 'Enter', LONG_WIKI + '-a‸', LONG_WIKI + '-a\n-‸', {maxMs: 50}],
+
+    /* 最終レビューで見つかったもの */
+    /* 次の行の頭で終わる選択 (Shift+↓・トリプルクリック) の Tab で、選択がずれない */
+    ['md-tab-sel-nextline',    'markdown', 'Tab',   '- a\n⟦- b\n⟧- c', '- a\n⟦  - b\n⟧- c'],
+    ['md-tab-sel-nextline2',   'markdown', 'Tab',   '- a\n⟦- b\n- c\n⟧- d\n- e', '- a\n⟦  - b\n  - c\n⟧- d\n- e'],
+    ['md-stab-sel-nextline',   'markdown', 'S-Tab', '- a\n⟦  - b\n  - c\n⟧- d', '- a\n⟦- b\n- c\n⟧- d'],
+    ['wiki-tab-sel-nextline',  'wiki', 'Tab',       '-a\n⟦-b\n-c\n⟧-d', '-a\n⟦--b\n--c\n⟧-d'],
+    /* 選択がコードブロックをまたいでも、コードの中の文字は空白の足し引きだけ */
+    ['md-tab-sel-fence',       'markdown', 'Tab',   '- x\n⟦- a\n```\n1. step\n* star\n>>> p\n```\n- b⟧',
+     '- x\n⟦  - a\n  ```\n  1. step\n  * star\n  >>> p\n  ```\n  - b⟧'],
+    /* 子は、親の中身の位置が変わった分だけ動く (記号の幅が変わっても子のまま) */
+    ['md-stab-child-width',    'markdown', 'S-Tab', '1. a\n   - b‸\n     - c', '1. a\n2. b‸\n   - c'],
+    ['md-tab-child-width',     'markdown', 'Tab',   '- a\n  1. x\n- b‸\n  - c', '- a\n  1. x\n  2. b‸\n     - c'],
+    /* 項目の中の字下げしたコードブロックと引用は子として一緒に動き、親探しも止めない */
+    ['md-tab-child-fence',     'markdown', 'Tab',   '1. install\n2. config‸\n   ```\n   x\n   ```\n3. run',
+     '1. install\n   1. config‸\n      ```\n      x\n      ```\n3. run'],
+    ['md-tab-child-quote',     'markdown', 'Tab',   '- a\n- b‸\n  > q', '- a\n  - b‸\n    > q'],
+    ['md-tab-after-fence-item','markdown', 'Tab',   '1. a\n   ```\n   x\n   ```\n2. b‸', '1. a\n   ```\n   x\n   ```\n   1. b‸'],
+    ['wiki-tab-after-brace',   'wiki', 'Tab',       '+x\n++{a\nb}\n++c‸', '+x\n++{a\nb}\n+++c‸'],
+    /* Wiki 記法の閉じていない { は、行頭の記号か関数の直後のものだけ数える (&{ と文中の { は数えない) */
+    ['wiki-enter-escaped-brace','wiki', 'Enter',    '-波括弧は &{ と書く\n-a‸', '-波括弧は &{ と書く\n-a\n-‸'],
+    ['wiki-tab-text-brace',    'wiki', 'Tab',       '-関数は function() { で始まる\n-a\n-b‸', '-関数は function() { で始まる\n-a\n--b‸'],
+    /* コードブロックと箇条書きでない字下げの行では、行頭の空白をそのまま写す (タブはタブのまま) */
+    ['md-enter-fence-tab',     'markdown', 'Enter', '```\n\tfoo‸', '```\n\tfoo\n\t‸'],
+    ['md-enter-plain-tab',     'markdown', 'Enter', '- a\n\n\tb‸', '- a\n\n\tb\n\t‸'],
+    /* 頭に 0 の付いた番号は、桁を保って数える */
+    ['md-enter-zero-pad',      'markdown', 'Enter', '01. a‸', '01. a\n02. ‸'],
+    ['md-enter-zero-carry',    'markdown', 'Enter', '09. a‸', '09. a\n10. ‸'],
+    ['md-enter-zero-caret',    'markdown', 'Enter', '001.‸ a', 'pass'],
+    ['md-tab-zero-child',      'markdown', 'Tab',   '01. a\n- b‸', '01. a\n    - b‸']
 ];
