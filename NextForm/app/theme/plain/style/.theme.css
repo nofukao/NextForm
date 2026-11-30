@@ -99,12 +99,21 @@ article.main > footer {
 }
 
 /* 引用: 左の縦線で示す */
+<?php $plain_blockquote_margin = 4; ?>
 blockquote {
     border: none;
     border-left: solid 3px <?php trw_color_v(THEME_COLOR_TEXT, $plain_rule); ?>;
     padding-left: 16px;
-    margin-left: 4px;
+    margin-left: <?php echo($plain_blockquote_margin); ?>px;
 }
+<?php if(THEME_HEADING_INDENT === 'indent') { ?>
+<?php /* Markdown の見出しの字下げ (.heading.css) は margin-left を置き換えるので、引用の分を足す */ ?>
+<?php foreach(theme_heading_indent_markdown_levels() as $plain_h) { ?>
+<?php echo(theme_heading_indent_markdown_selectors($plain_h, 'blockquote')); ?> {
+    margin-left: <?php echo(theme_heading_indent_markdown_px($plain_h) + $plain_blockquote_margin); ?>px;
+}
+<?php } ?>
+<?php } ?>
 
 /* 区切り線 */
 hr {

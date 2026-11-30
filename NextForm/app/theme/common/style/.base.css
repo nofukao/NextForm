@@ -86,7 +86,7 @@ li.has_children {
  */
 ul, ol,
 dd {
-    margin-left: 24px;
+    margin-left: <?php echo(THEME_LIST_INDENT); ?>px;
 }
 
 /* bounding box padding */

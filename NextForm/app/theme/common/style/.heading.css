@@ -1,15 +1,17 @@
 <?php
 /*
- * 見出しの深さ → 文字の大きさ。
+ * 見出しの深さ → 文字の大きさと字下げ。
  *
- * 種別 wiki と種別 markdown で対応する見出しが同じ大きさで出るように、
- * 両方のセレクタを .constants.php の theme_heading_selectors() から出す。
+ * 種別 wiki と種別 markdown で対応する見出しが同じ大きさ・同じ位置で出るように、
+ * 両方のセレクタを .constants.php の関数から出す。
  * Markdown の # は題名に使うので、wiki の * に当たるのは ## (.constants.php を見よ)。
  *
- * 上流の wiki 記法は深さを「同じ大きさ + インデント」で表していた。
- * Markdown の見出しはフラットで、節がどこで終わるかが本文から決まらないため、
- * インデントでは表せない。揃える方向は「大きさの段差」しかない。
- * インデントは .base.css で外した。
+ * 大きさの段差はいつも付ける。字下げは THEME_HEADING_INDENT が indent のときだけ
+ * (下の「heading indent」)。上流の wiki 記法は深さを「同じ大きさ + 字下げ」で表していた。
+ * v0.8 で一度字下げをやめたのは、Markdown の見出しはフラットで節がどこで終わるかを
+ * CSS では決められなかったため。いまは Markdown の本文の直下のブロックに直前の見出しの
+ * 段を印として付けている (data-section-level) ので、両方の種別で同じだけ下げられる
+ * (利用者の判断 2026-11-30)。
  *
  * テーマは同じ関数を使って上書きできる (docs / plain がそうしている)。
  */
@@ -36,4 +38,38 @@ article.main section.markdown h1 {
 <?php echo(implode(",\n", array_map('theme_heading_summary_selectors', theme_heading_markdown_levels($heading_level)))); ?> {
     font-size: <?php echo(theme_heading_font_size($heading_level)); ?>px;
 }
+<?php } ?>
+<?php if(THEME_HEADING_INDENT === 'indent') { ?>
+<?php
+/*
+ * 見出しの深さの字下げ。深い見出しの節を、見出しと本文ごと右に下げる。
+ *
+ * wiki は節 (section.section) が入れ子なので、節ごと下げれば中の箇条書きや図の
+ * 余白はそのまま足し算になる。各ページの * の節 (section.page の直下) は下げない。
+ * 取り込んだページ (&include、Markdown の ![](ページ)) は section.page なので
+ * 下げる規則から外し、取り込んだ所の本文の位置から始める。上流は 1 段余計に
+ * 下げていたが、Markdown の取り込みと揃えるためにここだけ変えた。
+ * 2 つの規則は特定度が同じなので、0 に戻すほうを後に書く。
+ *
+ * Markdown はフラットなので、ブロックの印 (data-section-level) で下げる。
+ * 値をそのまま当てると、自分で margin-left を持つブロックの余白が消える
+ * (箇条書きの記号が本文より左に出る)。ul, ol には箇条書きの字下げを足す。
+ */
+?>
+/* heading indent ================================== */
+
+section.section section.section:not(.page) {
+    margin-left: <?php echo(theme_heading_indent_px(2)); ?>px;
+}
+section.page.section > section.section {
+    margin-left: 0;
+}
+<?php foreach(theme_heading_indent_markdown_levels() as $heading_h) { ?>
+<?php echo(theme_heading_indent_markdown_selectors($heading_h)); ?> {
+    margin-left: <?php echo(theme_heading_indent_markdown_px($heading_h)); ?>px;
+}
+<?php echo(theme_heading_indent_markdown_selectors($heading_h, 'ul') . ",\n" . theme_heading_indent_markdown_selectors($heading_h, 'ol')); ?> {
+    margin-left: <?php echo(theme_heading_indent_markdown_px($heading_h) + THEME_LIST_INDENT); ?>px;
+}
+<?php } ?>
 <?php } ?>
