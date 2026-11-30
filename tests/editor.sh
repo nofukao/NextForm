@@ -13,7 +13,7 @@
 #
 # 検査ページ (tests/editor/) は prototype.js と nextform.js を読み、tests/editor/cases.js の
 # 表を回して、結果を result.php に送る。合否はこのスクリプトが判定する。
-# 振る舞いの正本は docs/development/design-editor-autoindent.md §4 と §11。
+# 振る舞いの正本は docs/development/design-editor-autoindent.md §4・§11・§12。
 #
 # サイトは作らない。NextForm の .htaccess は index.php 以外を通さないので、検査ページを
 # サイトに置けない。一時フォルダーに作業ツリーのスクリプトを写し、php -S で配る。

@@ -3897,19 +3897,22 @@ function autoIndentRebuildLine(line, columns, q, notation) {
 
 /*
  * 行頭の空白だけを delta 桁動かす (記号も引用の > も見ない。コードの行と項目の続きの行)。
- * 行頭にタブがあれば、桁を数えて半角スペースに揃える (タブの前に空白を足しても桁が動かないため)。
+ * 下げるときは行頭に半角スペースを足し、上げるときは最初のタブより前の半角スペースを消す。
+ * コードの中のタブはタブのまま残る (CommonMark は項目の分の桁を前のスペースから取る。
+ * Makefile などのタブを空白に変えない)。上げるのにスペースが足りないときだけ、タブを桁に
+ * 直して割る。
  */
 function autoIndentShiftWhitespace(line, delta) {
     if(delta === 0)
 	return line;
-    var leading = /^[ \t]*/.exec(line)[0];
-    if(leading.indexOf('\t') >= 0) {
-	var columns = autoIndentColumns(leading) + delta;
-	return autoIndentSpaces(columns < 0 ? 0 : columns) + line.slice(leading.length);
-    }
     if(delta > 0)
 	return autoIndentSpaces(delta) + line;
-    return line.slice(Math.min(leading.length, -delta));
+    var leading = /^[ \t]*/.exec(line)[0];
+    var spaces = /^ */.exec(leading)[0].length;
+    if(-delta <= spaces || spaces === leading.length)
+	return line.slice(Math.min(spaces, -delta));
+    var columns = autoIndentColumns(leading) + delta;
+    return autoIndentSpaces(columns < 0 ? 0 : columns) + line.slice(leading.length);
 }
 
 /*
@@ -3949,7 +3952,18 @@ function autoIndentShiftMarkdown(lines, first, endLine, lastLine, direction) {
 	    continue;
 	}
 	if(autoIndentCodeAt(lines, i, notation)) {
-	    newLines.push(autoIndentShiftWhitespace(line, childDelta));
+	    /*
+	     * コードブロックは、字下げがあり (項目の中身で)、範囲が確かで、丸ごと動かす範囲に入って
+	     * いるときだけ動かす。字下げの無いブロックは箇条書きの外、一部だけ選ばれたブロックは
+	     * 開きか閉じの片方だけ動くと離れた所までコードになるので、どちらも動かさない
+	     */
+	    var code = autoIndentCodeAt(lines, i, notation);
+	    var range = code.block ? autoIndentFenceBlock(lines, i, notation) : null;
+	    if(range && code.indent > 0 && range.first >= first && range.last <= lastLine &&
+	       autoIndentBlockCertain(lines, range, notation))
+		newLines.push(autoIndentShiftWhitespace(line, childDelta));
+	    else
+		newLines.push(line);
 	    continue;
 	}
 	var p = autoIndentParseAt(lines, i, notation);
@@ -4184,6 +4198,33 @@ function autoIndentFenceBlock(lines, index, notation) {
 }
 
 /*
+ * コードブロックの範囲 (autoIndentFenceBlock()) が CommonMark の解釈と確かに合うか。合わない
+ * ブロックを丸ごと動かすと、離れた所までコードになったり、コードでなくなったりする。
+ *   - 閉じの行がある (閉じが無いと、表の上では文書の終わりまでがブロックになる)
+ *   - 閉じの行に > が付いていない、字下げが開きの行 + 3 桁まで (それ以外は閉じではなく中身)
+ *   - 開きの行が下がっているとき、中と閉じの行が開きの行より浅くない (浅い行で項目が終わり、
+ *     ブロックはそこで閉じている)
+ */
+function autoIndentBlockCertain(lines, range, notation) {
+    var opener = autoIndentCodeAt(lines, range.first, notation);
+    var closer = autoIndentCodeAt(lines, range.last, notation);
+    if(range.last === range.first || !closer || !closer.edge)
+	return false;
+    var last = lines[range.last];
+    if(opener.kind === 'fence' && /^[ \t]*>/.test(last))
+	return false;
+    if(autoIndentLeadingColumns(last) > opener.indent + 3)
+	return false;
+    if(opener.indent > 0) {
+	for(var i = range.first + 1; i <= range.last; i++) {
+	    if(!autoIndentIsBlank(lines[i]) && autoIndentLeadingColumns(lines[i]) < opener.indent)
+		return false;
+	}
+    }
+    return true;
+}
+
+/*
  * コードブロック (開きの行 opener) を入れられる段の桁の並び (浅い順)。すぐ上の項目とその親たちの
  * 中身の位置。すぐ上の項目は、上へたどって空行・字下げのある続きの行・字下げのあるコードの行を
  * 飛ばして最初に見つかる項目。字下げの無い箇条書きでない行・引用・字下げの無いコードブロックに
@@ -4201,11 +4242,14 @@ function autoIndentBlockLevels(lines, opener, notation) {
 	    break;
 	}
 	var p = autoIndentParseAt(lines, i, notation);
+	/* 引用の中の項目は、引用の外のブロックを入れる先ではない */
+	if(p.isQuote)
+	    break;
 	if(p.isList) {
 	    item = i;
 	    break;
 	}
-	if(p.isQuote || autoIndentLeadingColumns(lines[i]) === 0)
+	if(autoIndentLeadingColumns(lines[i]) === 0)
 	    break;
     }
     var levels = [];
@@ -4218,10 +4262,12 @@ function autoIndentBlockLevels(lines, opener, notation) {
  * コードブロックの開き・閉じの行の Tab / Shift+Tab (spec §12.2)。開きから閉じまでを丸ごと、
  * 段 (autoIndentBlockLevels() と字下げ 0) の 1 つ深い (浅い) 位置へ動かす。開きと閉じと中の行を
  * 同じ桁だけ動かすので、片方だけ下がってブロックが閉じなくなることは無い。空行はそのまま。
- * 動かせなければ null。
+ * 範囲が確かでないブロック (autoIndentBlockCertain()) と、動かせないときは null。
  */
 function autoIndentShiftBlock(text, lines, lineStarts, start, end, index, notation, direction) {
     var range = autoIndentFenceBlock(lines, index, notation);
+    if(!autoIndentBlockCertain(lines, range, notation))
+	return null;
     var current = autoIndentCodeAt(lines, range.first, notation).indent;
     var levels = autoIndentBlockLevels(lines, range.first, notation);
     var target = -1;

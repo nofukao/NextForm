@@ -1,6 +1,6 @@
 /*
  * 編集欄のオートインデントの検査の表 (tests/editor.sh・runner.js)。
- * 振る舞いの正本は docs/development/design-editor-autoindent.md §4 と §11。
+ * 振る舞いの正本は docs/development/design-editor-autoindent.md §4・§11・§12。
  *
  * [名前, 記法, キー, 前, 期待, (省略可) {maxMs: 数}]
  *   記法: 'markdown' | 'wiki'
@@ -134,9 +134,9 @@ var CASES = [
     ['md-tab-sel-nextline2',   'markdown', 'Tab',   '- a\n⟦- b\n- c\n⟧- d\n- e', '- a\n⟦  - b\n  - c\n⟧- d\n- e'],
     ['md-stab-sel-nextline',   'markdown', 'S-Tab', '- a\n⟦  - b\n  - c\n⟧- d', '- a\n⟦- b\n- c\n⟧- d'],
     ['wiki-tab-sel-nextline',  'wiki', 'Tab',       '-a\n⟦-b\n-c\n⟧-d', '-a\n⟦--b\n--c\n⟧-d'],
-    /* 選択がコードブロックをまたいでも、コードの中の文字は空白の足し引きだけ */
+    /* 選択がコードブロックをまたいでも、コードの中の文字は書き換えない (字下げの無いブロックは箇条書きの外なので動かさない) */
     ['md-tab-sel-fence',       'markdown', 'Tab',   '- x\n⟦- a\n```\n1. step\n* star\n>>> p\n```\n- b⟧',
-     '- x\n⟦  - a\n  ```\n  1. step\n  * star\n  >>> p\n  ```\n  - b⟧'],
+     '- x\n⟦  - a\n```\n1. step\n* star\n>>> p\n```\n  - b⟧'],
     /* 子は、親の中身の位置が変わった分だけ動く (記号の幅が変わっても子のまま) */
     ['md-stab-child-width',    'markdown', 'S-Tab', '1. a\n   - b‸\n     - c', '1. a\n1. b‸\n   - c'],
     ['md-tab-child-width',     'markdown', 'Tab',   '- a\n  1. x\n- b‸\n  - c', '- a\n  1. x\n  1. b‸\n     - c'],
@@ -256,7 +256,7 @@ var CASES = [
     ['md-stab-block-nested',   'markdown', 'S-Tab', '- a\n  - b\n    ```‸\n    x\n    ```', '- a\n  - b\n  ```‸\n  x\n  ```'],
     ['md-stab-block-top',      'markdown', 'S-Tab', '```‸\nx\n```', 'swallow'],
     ['md-tab-block-closer',    'markdown', 'Tab',   '- a\n```\nx\n```‸', '- a\n  ```\n  x\n  ```‸'],
-    ['md-tab-block-unclosed',  'markdown', 'Tab',   '- a\n```‸\nx', '- a\n  ```‸\n  x'],
+    ['md-tab-block-unclosed',  'markdown', 'Tab',   '- a\n```‸\nx', 'swallow'],
     ['md-tab-block-relative',  'markdown', 'Tab',   '1. a\n```‸\nif x:\n    y\n```', '1. a\n   ```‸\n   if x:\n       y\n   ```'],
     ['md-tab-block-blank-in',  'markdown', 'Tab',   '- a\n```‸\nx\n\ny\n```', '- a\n  ```‸\n  x\n\n  y\n  ```'],
     ['md-tab-block-blank-above','markdown', 'Tab',  '- a\n\n```‸\nx\n```', '- a\n\n  ```‸\n  x\n  ```'],
@@ -264,5 +264,23 @@ var CASES = [
     ['md-tab-block-caret0',    'markdown', 'Tab',   '- a\n‸```\nx\n```', '- a\n‸  ```\n  x\n  ```'],
     ['md-tab-block-heading',   'markdown', 'Tab',   '- a\n## B\n```‸\nx\n```', 'swallow'],
     ['md-tab-block-quote',     'markdown', 'Tab',   '- a\n> ```‸\n> x\n> ```', 'swallow'],
-    ['md-tab-block-tilde',     'markdown', 'Tab',   '- a\n~~~‸\nx\n~~~', '- a\n  ~~~‸\n  x\n  ~~~']
+    ['md-tab-block-tilde',     'markdown', 'Tab',   '- a\n~~~‸\nx\n~~~', '- a\n  ~~~‸\n  x\n  ~~~'],
+
+    /* §12 の最終レビューで見つかったもの */
+    /* ブロックの範囲が確かでなければ (閉じが無い・項目の終わりで閉じている・閉じの行が怪しい) 何もしない */
+    ['md-tab-block-unclosed-rest','markdown', 'Tab', '- 手順 1\n```‸\n## 次の節\n本文\n- x\n  - y', 'swallow'],
+    ['md-stab-block-unclosed-item','markdown', 'S-Tab', '- a\n  ```‸\n  x\n- b\n  - c\n\n## H\n  - d', 'swallow'],
+    ['md-stab-block-ended-by-item','markdown', 'S-Tab', '- a\n  ```\n  x\n- b\n```‸\ny\n```', 'swallow'],
+    ['md-tab-block-quote-closer','markdown', 'Tab',  '- a\n```‸\n> ```\nx\n```\n## H', 'swallow'],
+    ['md-tab-block-deep-closer','markdown', 'Tab',   '- a\n```‸\nx\n    ```\n```', 'swallow'],
+    /* 引用の中の項目は「すぐ上の項目」にしない */
+    ['md-tab-block-quote-item','markdown', 'Tab',    '> - a\n>   - b\n```‸\nx\n```', 'swallow'],
+    /* 動かしたコードの行のタブはタブのまま (前に空白を足す・前の空白を消す) */
+    ['md-tab-block-tab',       'markdown', 'Tab',    '- a\n```‸\nall:\n\tmake\n```', '- a\n  ```‸\n  all:\n  \tmake\n  ```'],
+    ['md-stab-block-tab',      'markdown', 'S-Tab',  '- a\n  ```‸\n  all:\n  \tmake\n  ```', '- a\n```‸\nall:\n\tmake\n```'],
+    ['md-tab-subtree-codetab', 'markdown', 'Tab',    '- a\n- b‸\n  ```\n  \tx\n  ```', '- a\n  - b‸\n    ```\n    \tx\n    ```'],
+    /* 箇条書きの選択がコードブロックの途中で切れても、ブロックの一部だけは動かさない */
+    ['md-tab-list-sel-fence',  'markdown', 'Tab',    '- a\n⟦- b\n```⟧\nx\n```\n## next', '- a\n⟦  - b\n```⟧\nx\n```\n## next'],
+    ['md-tab-list-sel-fence2', 'markdown', 'Tab',    '- a\n⟦- b\n```\nx⟧\ny\n```\n## next\ntext', '- a\n⟦  - b\n```\nx⟧\ny\n```\n## next\ntext'],
+    ['md-tab-list-sel-partial','markdown', 'Tab',    '- a\n  - b\n⟦  - c\n  ```⟧\n  x\n  ```', '- a\n  - b\n⟦    - c\n  ```⟧\n  x\n  ```']
 ];
