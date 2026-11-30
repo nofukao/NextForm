@@ -553,6 +553,7 @@ index.phpに次のように書いても同じです．
 :文字の大きさ|12〜20px(はじめは14px)．見出しの大きさもこれに合わせて変わります．
 :本文の詰まり具合|段落・表・箇条書きの余白(ゆったり・標準・詰める)．
 :整形済みテキストの長い行|折り返すか，横にスクロールさせるか．ブロックごとに[[&&pre:../Wiki/Function/pre]]の wrap・nowrap でも変えられます．
+:見出しの深さの表し方|''字下げと文字の大きさ''(はじめはこれ)は，深い見出しの節(Wiki記法の ""**""・Markdownの ""###"" から)を本文ごと右に下げ，文字も小さくします．''文字の大きさだけ''は下げません．Wiki記法とMarkdownの両方に効きます．
 :サイトのロゴ画像・お気に入りアイコン (favicon)|画像を上げて差し替えます(jpg・png・gif・svg・ico．faviconは.icoがおすすめ)．
 :見出しの構成|画面の上の帯の高さ，サイト名と検索欄を出すか，サイトメニューの大きさ．
 :見出しの画像・本文の背景画像・外側の背景画像|画像と，その繰り返し方と位置．
@@ -1117,6 +1118,7 @@ All themes have the same items, and the values carry over when you switch themes
 :Font size|12 to 20px (14px at first). The sizes of headings follow it.
 :Density|the space between blocks and inside tables (loose, normal or compact).
 :Long lines in preformatted text|wrap, or scroll sideways. A block can override this with [[&&pre:../Wiki/Function/pre]] (wrap or nowrap).
+:Heading depth|''indent and font size'' (the default) shifts sections under deeper headings (""**"" in Wiki syntax, ""###"" in Markdown) to the right together with their text, and makes the headings smaller. ''font size only'' does not shift them. It applies to both Wiki syntax and Markdown.
 :Site logo image, Site favorite icon (favicon)|upload an image to replace them (jpg, png, gif, svg or ico; .ico is recommended for the favicon).
 :Header parts|the height of the band at the top of the screen, whether the site name and the search form are shown, and the size of the site menu.
 :header image, body background image, outside background image|an image, how it repeats and where it is placed.
@@ -1483,6 +1485,7 @@ Markdownの土台([[CommonMark:https://spec.commonmark.org/]])の範囲の書き
 ふつう ""#"" はページの題名になる(本文から消えて，ページの上の見出しに出る)ので，本文の見出しは ""##"" から書きます．
 ""##"" がWiki記法の ""*"" と同じ大きさです．
 ""#"" が題名にならずに本文に残るとき(フロントマターに ""title:"" があるとき，""#"" が2つ以上あるときなど)は，""##"" より一段大きく出ます．
+""###"" から先の節は，Wiki記法の ""**"" から先と同じだけ，本文ごと右に下がります(外観の設定の「見出しの深さの表し方」で下げないようにもできます)．
 
  # 題名(本文の先頭の1つだけなら，ページの題名になります)
  ## 見出し(Wiki記法の * と同じ大きさ)
@@ -2107,6 +2110,7 @@ The number of ""#"" (from one to six) is the depth of the heading.
 Usually ""#"" becomes the page title (it disappears from the text and is shown as the heading at the top of the page), so headings in the text start from ""##"".
 ""##"" is the same size as ""*"" of Wiki notation.
 When a ""#"" stays in the text instead of becoming the title (when the front matter has ""title:"", when there are two or more ""#"", and so on), it is shown one step larger than ""##"".
+Sections from ""###"" down are shifted to the right together with their text, as much as sections from ""**"" down in Wiki notation (the Heading depth item in the appearance preferences can turn this off).
 
  # the title (the only one at the top of the text becomes the page title)
  ## a heading (the same size as * of Wiki notation)
