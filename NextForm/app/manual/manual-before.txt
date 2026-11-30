@@ -1580,7 +1580,7 @@ Wiki記法の節と違い，Markdown記法の見出しは折りたたみを持�
 段を変えた項目の記号は，移った先の直前の項目に合わせます(記号が違うと，別の箇条書きに分かれるためです)．
 中身が空の項目で''Enter''を押すと1段上がり，いちばん外なら記号が消えて空行が1行入ります(続けて書いた文が，最後の項目の続きにならないように)．
 コードブロックとフロントマターの中では，字下げだけを保ちます．
-項目の中にコードブロックを入れるには，開きの行($bq$$bq$$bq$)を項目の中身の始まりまで下げます(- の下は半角スペース2つ，1. の下は3つ)．項目の行で''Shift+Enter''を押すと，その位置まで下げた行になるので，続けて$bq$$bq$$bq$と打ちます．左詰めのコードブロックは項目に入らず，そこで箇条書きが終わります．すでにあるコードブロックは，開きの行で''Tab''を押すと，丸ごとすぐ上の項目に入ります．
+項目の中にコードブロックを入れるには，開きの行($bq$$bq$$bq$)を項目の中身の始まりまで下げます(- の下は半角スペース2つ，1. の下は3つ)．項目の行で''Shift+Enter''を押すと，その位置まで下げた行になるので，続けて$bq$$bq$$bq$と打ちます．左詰めのコードブロックは項目に入らず，そこで箇条書きが終わります．すでにあるコードブロック(閉じの行まであるもの)は，開きの行で''Tab''を押すと，丸ごとすぐ上の項目に入ります．
 入るのは手で打つのと同じ記号と半角スペースだけで，ほかのソフトで開いても同じ箇条書きに見えます．
 くわしくは[[ページの操作:../../PageMenu#編集]]を見てください．
 
@@ -2222,7 +2222,7 @@ Pressing ''Tab'' on a plain paragraph line makes it a list item.
 An item moved to another level takes the marker of the item just before it on that level (different markers would split the list).
 Pressing ''Enter'' on an empty item moves it one level up, and on the outermost level removes the marker and adds an empty line (so that what you write next does not become part of the last item).
 Inside code blocks and the front matter, only the indent is kept.
-To put a code block into an item, indent its opening line ($bq$$bq$$bq$) to the start of the content of the item (two spaces under - , three under 1. ). ''Shift+Enter'' on the item gives a line indented that far, so type $bq$$bq$$bq$ there. A code block at the left edge does not go into the item and ends the list. ''Tab'' on the opening line of an existing code block moves the whole block into the item just above.
+To put a code block into an item, indent its opening line ($bq$$bq$$bq$) to the start of the content of the item (two spaces under - , three under 1. ). ''Shift+Enter'' on the item gives a line indented that far, so type $bq$$bq$$bq$ there. A code block at the left edge does not go into the item and ends the list. ''Tab'' on the opening line of an existing code block (one with its closing line) moves the whole block into the item just above.
 Only the markers and half-width spaces you would type yourself are added, so the list looks the same in other software.
 See [[Page menu:../../PageMenu#Edit]] for more.
 
