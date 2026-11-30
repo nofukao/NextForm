@@ -740,7 +740,56 @@ function markdown_convert(&$page, $dom, $contents = null, $is_positioned = true)
     markdown_unwrap_figures($section);
     /* 取り込みは一番最後。上の後処理が取り込んだ中身に及ばないように */
     markdown_expand_embeds($page, $section);
+    /*
+     * 節の深さの印は直下のブロックにしか付けないので、取り込みの後でも取り込んだ
+     * 中身には及ばない (付くのは包み div.embed 自身)。最後に付ければ、目次・ツリー・
+     * 取り込みで置き換わった要素にも、写す手間なしで付く。
+     */
+    markdown_set_section_levels($section);
     return true;
+}
+
+/*
+ * 本文の直下のブロックに、そのブロックが入っている節の深さ (直前の見出しの # の数) を
+ * data-section-level として付ける。テーマはこれで節ごと字下げする
+ * (theme/common/style/.heading.css。wiki 記法は節が入れ子なので印は要らない)。
+ *
+ * Markdown の見出しはフラットで、節がどこで終わるかは CSS では決められない。
+ * 印は設定 (THEME_HEADING_INDENT) によらず常に付け、下げるかどうかは CSS が決める。
+ *
+ *   - 見出し自身には付けない (CSS が h3〜h6 を要素名で指す)
+ *   - 最初の見出しより前のブロックには付けない
+ *   - 中 (引用・箇条書き・折りたたみ) は辿らない。外側が下がれば中も下がる。
+ *     引用などの中に書いた見出しは、節の区切りにしない
+ *   - 札に # を書いた折りたたみ (:::details ### 見出し) は、その段の見出しとして
+ *     自分にだけその段を付ける。中身は折りたたみに閉じているので、後ろは変えない
+ *   - 脚注 (div.footnotes) には付けない。最後の節ではなくページ全体のもの
+ */
+function markdown_set_section_levels($dom) {
+    $level = 0;
+    foreach($dom->childNodes as $child) {
+	if(!($child instanceof DOMElement))
+	    continue;
+	if(preg_match('/^h([1-6])$/', $child->nodeName, $matches)) {
+	    $level = (int)$matches[1];
+	    continue;
+	}
+	if($child->nodeName === 'div' && dom_has_class($child, 'footnotes'))
+	    continue;
+	$own = $level;
+	if($child->nodeName === 'details') {
+	    foreach($child->childNodes as $summary) {
+		if($summary instanceof DOMElement && $summary->nodeName === 'summary') {
+		    $heading_level = (int)$summary->getAttribute('data-heading-level');
+		    if($heading_level >= 1)
+			$own = $heading_level;
+		    break;
+		}
+	    }
+	}
+	if($own >= 1)
+	    dom_set_attribute($child, 'data-section-level', (string)$own);
+    }
 }
 
 /*
