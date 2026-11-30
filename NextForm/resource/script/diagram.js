@@ -202,6 +202,9 @@
     function showError(block, message) {
 	var p = document.createElement('p');
 	p.className = 'diagram_error';
+	/* 図と同じ節の深さで字下げされるように、印 (markdown_set_section_levels()) を写す */
+	if(block.pre.hasAttribute('data-section-level'))
+	    p.setAttribute('data-section-level', block.pre.getAttribute('data-section-level'));
 	p.textContent = message.length > 300 ? message.substring(0, 300) + '…' : message;
 	block.pre.parentNode.insertBefore(p, block.pre.nextSibling);
     }

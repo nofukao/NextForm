@@ -55,6 +55,22 @@ $SETUP_CONSTANTS['THEME_PRE_WRAP'] = array(
 	),
     'note' => 'a block can override this with &pre(wrap) or &pre(nowrap)');
 
+/*
+ * 見出しの深さの表し方。文字の大きさの段差はどちらでも付く。
+ * indent は、深い見出しの節を本文ごと右に下げる (上流の wiki 記法と同じ見え方)。
+ * 規則は common/style/.heading.css。
+ */
+$SETUP_CONSTANTS['THEME_HEADING_INDENT'] = array(
+    'category' => 'theme',
+    'description' => 'Heading depth',
+    'default' => 'indent',
+    'type' => 'select',
+    'options' => array(
+	'indent' => 'indent and font size',
+	'none' => 'font size only',
+	),
+    'note' => 'indent shifts sections under deeper headings to the right, text included');
+
 $SETUP_CONSTANTS['THEME_IMAGE_LOGO'] = array(
     'category' => 'theme',
     'description' => 'Site logo image',
@@ -287,6 +303,10 @@ $LANGUAGE['ja']['Long lines in preformatted text'] = '整形済みテキスト�
 $LANGUAGE['ja']['wrap']                       	= '折り返す';
 $LANGUAGE['ja']['scroll sideways']            	= '横スクロール';
 $LANGUAGE['ja']['a block can override this with &pre(wrap) or &pre(nowrap)'] = 'ブロックごとに &pre(wrap) / &pre(nowrap) で変えられます';
+$LANGUAGE['ja']['Heading depth']              	= '見出しの深さの表し方';
+$LANGUAGE['ja']['indent and font size']       	= '字下げと文字の大きさ';
+$LANGUAGE['ja']['font size only']             	= '文字の大きさだけ';
+$LANGUAGE['ja']['indent shifts sections under deeper headings to the right, text included'] = '字下げは、深い見出しの節を本文ごと右に下げます';
 $LANGUAGE['ja']['Site logo image']    	      	= 'サイトのロゴ画像';
 $LANGUAGE['ja']['Site favorite icon (favicon)'] = 'サイトのお気に入りアイコン (favicon)';
 $LANGUAGE['ja']['Tone']                       	= '色調';

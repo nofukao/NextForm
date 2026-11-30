@@ -38,6 +38,8 @@ fail=0
 
 # 判定の式で使う: セレクタ (完全一致) の文字の大きさ (px)。後に書いた規則が勝つので最後のもの
 SIZE_OF="(lambda sel: [int(re.search(r'font-size:\s*([0-9]+)px', b).group(1)) for s, b in re.findall(r'([^{}]*)\{([^{}]*)\}', css) if sel in [re.sub(r'\s*>\s*', ' > ', re.sub(r'\s+', ' ', x.strip())) for x in s.split(',')] and re.search(r'font-size:\s*[0-9]+px', b)][-1])"
+# 同じく margin-left (px)。その規則が無ければ None
+MARGIN_OF="(lambda sel: ([int(m.group(1)) for s, b in re.findall(r'([^{}]*)\{([^{}]*)\}', css) if sel in [re.sub(r'\s*>\s*', ' > ', re.sub(r'\s+', ' ', x.strip())) for x in s.split(',')] for m in [re.search(r'margin-left:\s*(-?[0-9]+)(px)?\s*(;|$)', b)] if m] or [None])[-1])"
 
 # $1 説明  $2 判定用の python 式 ($CSS を読んだ css 変数が使える)
 check() {
@@ -156,10 +158,9 @@ rules_common() {
           "all(${SIZE_OF}('article.main section.markdown details > summary[data-heading-level=\"%d\"]' % n) == ${SIZE_OF}('article.main section.markdown h%d' % n) for n in (1, 2, 3, 4, 5, 6))"
     check "  # を書いていない札には大きさを当てない" \
           "not any('details > summary' in re.sub(r'\s*>\s*', ' > ', s) and '[data-heading-level' not in s and 'font-size' in b for s, b in re.findall(r'([^{}]*)\{([^{}]*)\}', css))"
-    # 節そのものは下げない。Markdown の見出しはフラットで同じようには
-    # 下げられないため、深さは大きさで表す (.base.css の indent を参照)。
-    check "節の入れ子にインデントが付いていない" \
-          "not re.search(r'section\.section\s+section\.section[^{]*\{[^}]*margin-left', css, re.S)"
+    # 見出しの深さの字下げは設定 (THEME_HEADING_INDENT) で変わるので、ここでは見ない。
+    # 配信中のサイトがどちらを選んでいても落ちないように。rules_heading_indent と
+    # rules_heading_flat を参照。
     check "Markdown の引用が pre 扱いのままになっていない" \
           "bool(re.search(r'section\.markdown blockquote\s*\{[^}]*white-space:\s*normal', css, re.S))"
 
@@ -237,8 +238,54 @@ rules_common() {
           "bool(re.search(r'form\.attach_download\s*\{[^}]*margin-left:\s*[1-9][0-9]*px', css, re.S))"
 }
 
+# 見出しの深さを字下げでも表す (THEME_HEADING_INDENT が既定の indent のとき)。
+#
+# 種別 wiki は節 (section.section) ごと下げる。中の箇条書きや図の余白は足し算になる。
+# 種別 markdown は見出しがフラットなので、本文の直下のブロックに付けた印
+# (data-section-level。handler/markdown.inc の markdown_set_section_levels()) で下げる。
+# wiki の * (深さ 1) は Markdown の ## に当たり、どちらも下げない。
+# 値はどれも app/theme/common/.constants.php の theme_heading_indent_px() から出す。
+# 全テーマの既定で流す (テーマが margin-left を上書きしていないかも見る)。
+# $1 テーマ名
+rules_heading_indent() {
+    local theme="${1:-}"
+    check "wiki の入れ子の節を 24px 下げる" \
+          "${MARGIN_OF}('section.section section.section:not(.page)') == 24"
+    check "  各ページの直下の節 (* の節。取り込んだページの中も) は下げない" \
+          "${MARGIN_OF}('section.page.section > section.section') == 0"
+    # 2 つの規則は特定度が同じなので、後に書いたほうが勝つ
+    check "  下げない規則は、下げる規則より後にある" \
+          "(lambda a, b: a is not None and b is not None and b.start() > a.start())(re.search(r'section\.section\s+section\.section:not\(\.page\)\s*\{', css), re.search(r'section\.page\.section\s*>\s*section\.section\s*\{', css))"
+    check "Markdown の ### / #### / ##### / ###### の節を 24 / 48 / 72 / 96px 下げる (見出しも本文も)" \
+          "all(${MARGIN_OF}('section.markdown > h%d' % h) == px and ${MARGIN_OF}('section.markdown > [data-section-level=\"%d\"]:not(.gravity_right)' % h) == px for h, px in ((3, 24), (4, 48), (5, 72), (6, 96)))"
+    check "  # と ## の節は下げない" \
+          "not re.search(r'data-section-level=.[12].', css) and ${MARGIN_OF}('section.markdown > h1') is None and ${MARGIN_OF}('section.markdown > h2') is None"
+    # 自分で margin-left を持つブロックに字下げの値をそのまま当てると、元の余白が消える。
+    # 箇条書きでは記号が本文より左に出る (折りたたみの中で一度踏んだ。上の details の検査)
+    check "  箇条書き (ul / ol) は自分の 24px を足す" \
+          "all(${MARGIN_OF}('section.markdown > %s[data-section-level=\"%d\"]:not(.gravity_right)' % (t, h)) == px + 24 for t in ('ul', 'ol') for h, px in ((3, 24), (4, 48), (5, 72), (6, 96)))"
+    check "    足す 24px は ul, ol の字下げと同じ" \
+          "bool(re.search(r'(^|\})\s*ul,\s*ol,\s*dd\s*\{[^}]*margin-left:\s*24px', css, re.S))"
+    # 右に寄せた図 (gravity_right) の margin-left は本文との間の余白で、意味が違う
+    check "  印の規則はどれも右に寄せた図を外している" \
+          "bool(re.search(r'data-section-level', css)) and not re.search(r'\[data-section-level=.[0-9].\](?!:not\(\.gravity_right\))', css)"
+    if [[ "$theme" == plain ]]; then
+        check "  plain の引用は自分の 4px を足す" \
+              "all(${MARGIN_OF}('section.markdown > blockquote[data-section-level=\"%d\"]:not(.gravity_right)' % h) == px + 4 for h, px in ((3, 24), (4, 48), (5, 72), (6, 96)))"
+    fi
+}
+
 # 設定を既定から動かしたときだけ見る項目。
 # 生成し直して確かめるので、既定の巡回とは別に呼ぶ。
+rules_heading_flat() {
+    check "文字の大きさだけ: 節の入れ子に字下げが付いていない" \
+          "not re.search(r'section\.section\s+section\.section[^{]*\{[^}]*margin-left', css, re.S)"
+    check "  Markdown の印による字下げも無い" \
+          "'data-section-level' not in css"
+    check "  文字の大きさの段差は残る" \
+          "(lambda a: a == sorted(a, reverse=True) and len(set(a)) > 1)([${SIZE_OF}('article.main section.markdown h%d' % n) for n in (1, 2, 3, 4, 5, 6)])"
+}
+
 rules_pre_scroll() {
     check "横スクロールを選ぶと pre が折り返さない" \
           "bool(re.search(r'(^|\})\s*pre\s*\{[^}]*white-space:\s*pre\s*;', css, re.S))"
@@ -367,6 +414,7 @@ for theme in "${themes[@]}"; do
     fi
     CSS="$work/$theme/main.css"
     rules_common
+    rules_heading_indent "$theme"
     if declare -F "rules_${theme}" > /dev/null; then
         "rules_${theme}"
     else
@@ -379,7 +427,7 @@ done
 # 生成し直さないと確かめられないので、代表して basic で見る。
 # (どのテーマも同じ common/style/ を読むため、テーマごとに回す必要はない)
 
-for pattern in default tone-custom markdown-link-color link-color-only pre-scroll density-compact density-loose; do
+for pattern in default tone-custom markdown-link-color link-color-only pre-scroll density-compact density-loose heading-flat; do
     echo "[設定] ${pattern}"
     if ! theme_lib_generate "$site" basic "$pattern" "$work/$pattern"; then
         fail=$((fail + 1))

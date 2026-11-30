@@ -77,16 +77,16 @@ li.has_children {
 }
 
 /* indent */
+<?php
 /*
- * 節そのものは下げない。
- *
- * 上流は wiki 記法の節の深さを margin-left で表していたが、Markdown の見出しは
- * フラットで「節がどこで終わるか」が本文から決まらず、同じようには下げられない。
- * 深さは .heading.css の文字の大きさで表し、両方の種別で同じ見え方にする。
+ * 箇条書きの字下げ。見出しの深さの字下げ (節を下げる規則) は .heading.css にあり、
+ * THEME_HEADING_INDENT で出すかどうかが決まる。Markdown のブロックを下げる規則は
+ * margin-left を置き換えるので、ul, ol にはこの値を足して当てている。
  */
+?>
 ul, ol,
 dd {
-    margin-left: 24px;
+    margin-left: <?php echo(THEME_LIST_INDENT); ?>px;
 }
 
 /* bounding box padding */

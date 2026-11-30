@@ -195,6 +195,9 @@ check_eq "  フロントマターが本文に出ない" "no"  "$(contains "$M" '
 check_eq "表の中の [[ページ|表示名]] を張り替える" "yes" \
          "$(contains "$M" 'href="wiki.html"')"
 check_eq "折りたたみ (:::details) が出る" "yes" "$(contains "$M" '<details')"
+# 見出しの節の深さの印は残す (data-heading-level と同じ。自前のひな形の CSS から使える)
+check_eq "見出しの節の深さの印 (data-section-level) を残す" "yes" \
+         "$(contains "$M" '<p data-section-level="2">脚注つきの文')"
 # 変換せずに流し込んでいたころは、ここがそのまま HTML として出ていた
 check_eq "生の HTML はエスケープする"     "no"  "$(contains "$M" '<script>')"
 check_eq "添付の画像を埋め込む"           "yes" "$(contains "$M" '<img ')"

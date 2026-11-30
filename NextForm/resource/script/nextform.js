@@ -610,6 +610,13 @@ Element.prototype.wikiEditMakeTextarea = function(request) {
 	this.clearChildren();
 	this.appendChild(form);
     } else {
+	/*
+	 * 欄は編集する要素の手前に兄弟として入る。見出しの深さの字下げ (.heading.css) で
+	 * 下がっている wiki の節や Markdown のブロックでは、同じだけ下げないと欄だけ
+	 * 左に出る (wiki の節は 1 段浅い位置に出ていた)。隠す前の計算値を写す。
+	 */
+	if(this.match('section.section, section.markdown > *'))
+	    form.setStyle({marginLeft: this.getStyle('margin-left')});
 	this.parentNode.insertBefore(form, this);
 	this.hide();
 	form.showElement = this;

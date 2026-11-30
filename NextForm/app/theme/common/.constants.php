@@ -76,6 +76,17 @@ define('THEME_HEADING_LEVEL_MAX', 4);
  */
 define('THEME_HEADING_DEPTH_MAX', 8);
 
+/*
+ * 見出しの深さの字下げ (THEME_HEADING_INDENT が indent のとき。規則は .heading.css)。
+ *
+ * 1 段の幅は上流の wiki 記法と同じ 24px。箇条書きの字下げ (THEME_LIST_INDENT) とも同じ。
+ * 密度の設定 (THEME_DENSITY) では変えない。箇条書きの字下げも変えていないため。
+ */
+define('THEME_HEADING_INDENT_STEP', 24);
+
+/* 箇条書き (ul, ol, dd) の字下げ。.base.css が当て、.heading.css が見出しの字下げに足す */
+define('THEME_LIST_INDENT', 24);
+
 if(!function_exists('theme_headings_selector')) {
     /*
      * 深さによらない見出しの見た目 (罫線・行間・太さ) に使うセレクタ。
@@ -175,6 +186,45 @@ if(!function_exists('theme_headings_selector')) {
     /* 本文に残った Markdown の # の大きさ。深さ 1 より一段 (2px) 上で、ページ見出しと同じ */
     function theme_heading_top_font_size() {
 	return THEME_FONT_SIZE_HUGE;
+    }
+
+    /* wiki の深さ $level の節の字下げ (px)。深さ 1 (*) は下げない */
+    function theme_heading_indent_px($level) {
+	return max(0, $level - 1) * THEME_HEADING_INDENT_STEP;
+    }
+
+    /*
+     * 字下げする Markdown の段 (h の数字)。wiki の深さ N は h(N+1) なので、
+     * 下げないのは # と ## (wiki の * に当たる)。
+     */
+    function theme_heading_indent_markdown_levels() {
+	return range(3, 6);
+    }
+
+    /* Markdown の段 $h の節の字下げ (px)。wiki の深さ $h - 1 と同じ */
+    function theme_heading_indent_markdown_px($h) {
+	return theme_heading_indent_px($h - 1);
+    }
+
+    /*
+     * Markdown の段 $h の節を下げるセレクタ。
+     *
+     * Markdown の見出しはフラットで、節がどこで終わるかを CSS では決められない。
+     * そこで本文の直下のブロックに、直前の見出しの # の数を印として付けてある
+     * (handler/markdown.inc の markdown_set_section_levels() が付ける data-section-level)。
+     * 見出し自身には付けないので、h3〜h6 は要素名で指す。
+     *
+     * $element を渡すとその要素だけを指す。自分で margin-left を持つ要素 (ul, ol や
+     * テーマ plain の blockquote) に、足した値を当てるときに使う。要素名の分だけ
+     * 特定度が上がるので、渡さないほうの規則より強い。
+     * 右に寄せた図 (gravity_right) は外す。その margin-left は本文との間の余白で、意味が違う。
+     */
+    function theme_heading_indent_markdown_selectors($h, $element = '') {
+	$selectors = array();
+	if($element === '')
+	    $selectors[] = 'section.markdown > h' . $h;
+	$selectors[] = 'section.markdown > ' . $element . '[data-section-level="' . $h . '"]:not(.gravity_right)';
+	return implode(",\n", $selectors);
     }
 }
 ?>
