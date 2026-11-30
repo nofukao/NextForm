@@ -74,6 +74,10 @@ function editorRunPure(c) {
 	if(typeof window.autoIndentNewline !== 'function')
 	    return {ok: false, detail: 'autoIndentNewline が無い'};
 	edit = window.autoIndentNewline(before.text, before.start, before.end, c[1]);
+    } else if(key === 'S-Enter') {
+	if(typeof window.autoIndentSoftBreak !== 'function')
+	    return {ok: false, detail: 'autoIndentSoftBreak が無い'};
+	edit = window.autoIndentSoftBreak(before.text, before.start, before.end, c[1]);
     } else if(key === 'Tab' || key === 'S-Tab') {
 	if(typeof window.autoIndentShift !== 'function')
 	    return {ok: false, detail: 'autoIndentShift が無い'};
@@ -144,10 +148,10 @@ var EDITOR_KEY_CODES = {Enter: 13, Tab: 9, Escape: 27, Shift: 16};
 
 function editorKey(textarea, key, options, type) {
     options = options || {};
-    var name = key === 'S-Tab' ? 'Tab' : key;
+    var name = key === 'S-Tab' ? 'Tab' : (key === 'S-Enter' ? 'Enter' : key);
     var event = new KeyboardEvent(type || 'keydown', {
 	key: name, bubbles: true, cancelable: true,
-	shiftKey: key === 'S-Tab' || !!options.shiftKey, ctrlKey: !!options.ctrlKey,
+	shiftKey: key === 'S-Tab' || key === 'S-Enter' || !!options.shiftKey, ctrlKey: !!options.ctrlKey,
 	altKey: !!options.altKey, metaKey: !!options.metaKey, isComposing: !!options.isComposing});
     var keyCode = options.keyCode !== undefined ? options.keyCode :
 	(EDITOR_KEY_CODES[name] !== undefined ? EDITOR_KEY_CODES[name] : name.toUpperCase().charCodeAt(0));
@@ -231,7 +235,8 @@ editorE2E('e2e-pass', EDITOR_MD, 'abc‸', 'Enter', {}, null, {prevented: false}
 editorE2E('e2e-composing', EDITOR_MD, '- a‸', 'Enter', {isComposing: true}, null, {prevented: false});
 editorE2E('e2e-keycode-229', EDITOR_MD, '- a‸', 'Enter', {keyCode: 229}, null, {prevented: false});
 editorE2E('e2e-tab-composing', EDITOR_MD, '- a\n- b‸', 'Tab', {isComposing: true}, null, {prevented: false});
-editorE2E('e2e-shift-enter', EDITOR_MD, '- a‸', 'Enter', {shiftKey: true}, null, {prevented: false});
+editorE2E('e2e-shift-enter', EDITOR_MD, '- a‸', 'Enter', {shiftKey: true}, null, {prevented: true, after: '- a\n  ‸'});
+editorE2E('e2e-shift-enter-wiki', EDITOR_WIKI, '-a‸', 'Enter', {shiftKey: true}, null, {prevented: false});
 editorE2E('e2e-ctrl-enter', EDITOR_MD, '- a‸', 'Enter', {ctrlKey: true}, null, {prevented: false});
 editorE2E('e2e-alt-enter', EDITOR_MD, '- a‸', 'Enter', {altKey: true}, null, {prevented: false});
 editorE2E('e2e-meta-enter', EDITOR_MD, '- a‸', 'Enter', {metaKey: true}, null, {prevented: false});

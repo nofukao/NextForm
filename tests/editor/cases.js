@@ -4,7 +4,7 @@
  *
  * [名前, 記法, キー, 前, 期待, (省略可) {maxMs: 数}]
  *   記法: 'markdown' | 'wiki'
- *   キー: 'Enter' | 'Tab' | 'S-Tab' (Shift+Tab)
+ *   キー: 'Enter' | 'S-Enter' (Shift+Enter) | 'Tab' | 'S-Tab' (Shift+Tab)
  *   前・期待: ‸ がカーソル、⟦ ⟧ が選択
  *   期待の 'pass' は「横取りしない (関数が null を返す)」、'swallow' は
  *   「キーは飲み込むが本文は変えない (from == to かつ text == '')」
@@ -232,5 +232,19 @@ var CASES = [
     ['md-stab-top-nested',     'markdown', 'S-Tab', '- - x‸', 'swallow'],
     /* 下線の見出し (setext) の文の行と下線の行は項目にしない */
     ['md-tab-setext-text',     'markdown', 'Tab',   '見出し‸\n===', 'swallow'],
-    ['md-tab-setext-dash',     'markdown', 'Tab',   '見出し\n--‸', 'swallow']
+    ['md-tab-setext-dash',     'markdown', 'Tab',   '見出し\n--‸', 'swallow'],
+
+    /* §12.1 Shift+Enter は同じ項目の中で改行 (項目の中身の位置まで下げる。Markdown だけ) */
+    ['md-senter-bullet',       'markdown', 'S-Enter', '- a‸', '- a\n  ‸'],
+    ['md-senter-ordered',      'markdown', 'S-Enter', '1. a‸', '1. a\n   ‸'],
+    ['md-senter-nested',       'markdown', 'S-Enter', '- x\n  - a‸', '- x\n  - a\n    ‸'],
+    ['md-senter-quote',        'markdown', 'S-Enter', '> - a‸', '> - a\n>   ‸'],
+    ['md-senter-task',         'markdown', 'S-Enter', '- [ ] a‸', '- [ ] a\n  ‸'],
+    ['md-senter-mid',          'markdown', 'S-Enter', '- ab‸cd', '- ab\n  ‸cd'],
+    ['md-senter-empty-item',   'markdown', 'S-Enter', '- ‸', '- \n  ‸'],
+    ['md-senter-before-marker','markdown', 'S-Enter', '‸- a', 'pass'],
+    ['md-senter-selection',    'markdown', 'S-Enter', '- ⟦a⟧', 'pass'],
+    ['md-senter-code',         'markdown', 'S-Enter', '```\n- a‸', 'pass'],
+    ['md-senter-para',         'markdown', 'S-Enter', 'abc‸', 'pass'],
+    ['wiki-senter',            'wiki', 'S-Enter',     '-a‸', 'pass']
 ];

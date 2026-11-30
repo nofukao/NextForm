@@ -3805,6 +3805,31 @@ function autoIndentNewline(text, start, end, notation) {
     return autoIndentEdit(start, start, replacement, start + replacement.length);
 }
 
+/*
+ * Shift+Enter を押したときの置き換え (spec §12.1)。箇条書きの項目の行 (Markdown) では、記号を
+ * 付けずに、その項目の中身の位置まで下げた行を作る (同じ項目の中で改行する)。そこで ``` と
+ * 打てば項目の中のコードブロックに、文を打てば項目の続きの段落になる。それ以外は null
+ * (今までどおりのふつうの改行)。Wiki 記法の箇条書きは字下げで続けられないので null。
+ */
+function autoIndentSoftBreak(text, start, end, notation) {
+    if(start !== end || notation !== 'markdown')
+	return null;
+    var lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    if(autoIndentRegion(text, start, notation) === 'code')
+	return null;
+    var lines = text.split('\n');
+    var index = autoIndentLineIndex(text, start);
+    if(autoIndentCodeAt(lines, index, notation))
+	return null;
+    var p = autoIndentParseAt(lines, index, notation);
+    if(!p.isList)
+	return null;
+    if(start - lineStart < p.quote.length + p.indent.length + autoIndentMarkerText(p).length)
+	return null;
+    var insert = '\n' + p.quote + autoIndentSpaces(autoIndentChildDepth(p, notation));
+    return autoIndentEdit(start, start, insert, start + insert.length);
+}
+
 /* 位置 position の行の番号 */
 function autoIndentLineIndex(text, position) {
     var index = 0;
@@ -4495,15 +4520,15 @@ function autoIndentKeydown(textarea, event) {
 	return;
     if(key !== 'Enter' && key !== 'Tab')
 	return;
-    /* Shift+Enter はふつうの改行 (続けたくないときの逃げ道) */
-    if(key === 'Enter' && event.shiftKey)
-	return;
     var notation = autoIndentNotation(textarea);
     if(notation === null)
 	return;
 
     var edit;
-    if(key === 'Enter')
+    if(key === 'Enter' && event.shiftKey)
+	/* Shift+Enter: 箇条書きの項目の行では同じ項目の中で改行、ほかはふつうの改行 */
+	edit = autoIndentSoftBreak(textarea.value, textarea.selectionStart, textarea.selectionEnd, notation);
+    else if(key === 'Enter')
 	edit = autoIndentNewline(textarea.value, textarea.selectionStart, textarea.selectionEnd, notation);
     else
 	edit = autoIndentShift(textarea.value, textarea.selectionStart, textarea.selectionEnd, notation,
