@@ -1,6 +1,6 @@
 /*
  * 編集欄のオートインデントの検査の表 (tests/editor.sh・runner.js)。
- * 振る舞いの正本は docs/development/design-editor-autoindent.md §4。
+ * 振る舞いの正本は docs/development/design-editor-autoindent.md §4 と §11。
  *
  * [名前, 記法, キー, 前, 期待, (省略可) {maxMs: 数}]
  *   記法: 'markdown' | 'wiki'
@@ -33,16 +33,16 @@ var CASES = [
     ['md-enter-split',         'markdown', 'Enter', '- ab‸cd', '- ab\n- ‸cd'],
     ['md-enter-middle',        'markdown', 'Enter', '- a‸\n- b', '- a\n- ‸\n- b'],
     ['md-enter-nested',        'markdown', 'Enter', '- x\n  - a‸', '- x\n  - a\n  - ‸'],
-    ['md-enter-ordered',       'markdown', 'Enter', '1. a‸', '1. a\n2. ‸'],
-    ['md-enter-ordered-paren', 'markdown', 'Enter', '9) a‸', '9) a\n10) ‸'],
-    ['md-enter-ordered-space', 'markdown', 'Enter', '1.  a‸', '1.  a\n2.  ‸'],
+    ['md-enter-ordered',       'markdown', 'Enter', '1. a‸', '1. a\n1. ‸'],
+    ['md-enter-ordered-paren', 'markdown', 'Enter', '9) a‸', '9) a\n1) ‸'],
+    ['md-enter-ordered-space', 'markdown', 'Enter', '1.  a‸', '1.  a\n1.  ‸'],
     ['md-enter-task',          'markdown', 'Enter', '- [x] a‸', '- [x] a\n- [ ] ‸'],
     ['md-enter-quote',         'markdown', 'Enter', '> a‸', '> a\n> ‸'],
     ['md-enter-quote-list',    'markdown', 'Enter', '> - a‸', '> - a\n> - ‸'],
     ['md-enter-tab-indent',    'markdown', 'Enter', '- x\n\t- a‸', '- x\n\t- a\n    - ‸'],
     ['md-enter-emoji',         'markdown', 'Enter', '- 😀あ‸', '- 😀あ\n- ‸'],
     ['md-enter-empty-nested',  'markdown', 'Enter', '- a\n  - ‸', '- a\n- ‸'],
-    ['md-enter-empty-adopt',   'markdown', 'Enter', '1. a\n   - ‸', '1. a\n2. ‸'],
+    ['md-enter-empty-adopt',   'markdown', 'Enter', '1. a\n   - ‸', '1. a\n1. ‸'],
     ['md-enter-empty-top',     'markdown', 'Enter', '- a\n- ‸', '- a\n\n‸'],
     ['md-enter-empty-task',    'markdown', 'Enter', '- a\n- [ ] ‸', '- a\n\n‸'],
     ['md-enter-empty-quote',   'markdown', 'Enter', '> a\n> ‸', '> a\n\n‸'],
@@ -60,8 +60,8 @@ var CASES = [
     ['md-enter-hr-dash',       'markdown', 'Enter', 'a\n\n- - -‸', 'pass'],
     ['md-enter-dash-only',     'markdown', 'Enter', 'a\n-‸', 'pass'],
     ['md-enter-num-midpara',   'markdown', 'Enter', 'これは\n2024. 年‸', 'pass'],
-    ['md-enter-num-afterblank','markdown', 'Enter', 'これは\n\n2024. 年‸', 'これは\n\n2024. 年\n2025. ‸'],
-    ['md-enter-one-midpara',   'markdown', 'Enter', 'これは\n1. 年‸', 'これは\n1. 年\n2. ‸'],
+    ['md-enter-num-afterblank','markdown', 'Enter', 'これは\n\n2024. 年‸', 'これは\n\n2024. 年\n1. ‸'],
+    ['md-enter-one-midpara',   'markdown', 'Enter', 'これは\n1. 年‸', 'これは\n1. 年\n1. ‸'],
     ['md-enter-before-marker', 'markdown', 'Enter', '‸- a', 'pass'],
     ['md-enter-in-marker',     'markdown', 'Enter', '-‸ a', 'pass'],
     ['md-enter-selection',     'markdown', 'Enter', '- ⟦ab⟧', 'pass'],
@@ -85,7 +85,7 @@ var CASES = [
     ['md-tab-in-fence',        'markdown', 'Tab',   '```\n- a\n- b‸', 'pass'],
     ['md-tab-partial',         'markdown', 'Tab',   '  - 子‸', 'swallow'],
     ['md-stab-basic',          'markdown', 'S-Tab', '- a\n  - b‸', '- a\n- b‸'],
-    ['md-stab-adopt-parent',   'markdown', 'S-Tab', '1. a\n   - b‸', '1. a\n2. b‸'],
+    ['md-stab-adopt-parent',   'markdown', 'S-Tab', '1. a\n   - b‸', '1. a\n1. b‸'],
     ['md-stab-top',            'markdown', 'S-Tab', '- a‸', 'swallow'],
     ['md-stab-partial',        'markdown', 'S-Tab', '  - 子‸', 'swallow'],
     ['md-stab-subtree',        'markdown', 'S-Tab', '- a\n  - b‸\n    - c', '- a\n- b‸\n  - c'],
@@ -138,8 +138,8 @@ var CASES = [
     ['md-tab-sel-fence',       'markdown', 'Tab',   '- x\n⟦- a\n```\n1. step\n* star\n>>> p\n```\n- b⟧',
      '- x\n⟦  - a\n  ```\n  1. step\n  * star\n  >>> p\n  ```\n  - b⟧'],
     /* 子は、親の中身の位置が変わった分だけ動く (記号の幅が変わっても子のまま) */
-    ['md-stab-child-width',    'markdown', 'S-Tab', '1. a\n   - b‸\n     - c', '1. a\n2. b‸\n   - c'],
-    ['md-tab-child-width',     'markdown', 'Tab',   '- a\n  1. x\n- b‸\n  - c', '- a\n  1. x\n  2. b‸\n     - c'],
+    ['md-stab-child-width',    'markdown', 'S-Tab', '1. a\n   - b‸\n     - c', '1. a\n1. b‸\n   - c'],
+    ['md-tab-child-width',     'markdown', 'Tab',   '- a\n  1. x\n- b‸\n  - c', '- a\n  1. x\n  1. b‸\n     - c'],
     /* 項目の中の字下げしたコードブロックと引用は子として一緒に動き、親探しも止めない */
     ['md-tab-child-fence',     'markdown', 'Tab',   '1. install\n2. config‸\n   ```\n   x\n   ```\n3. run',
      '1. install\n   1. config‸\n      ```\n      x\n      ```\n3. run'],
@@ -152,9 +152,9 @@ var CASES = [
     /* コードブロックと箇条書きでない字下げの行では、行頭の空白をそのまま写す (タブはタブのまま) */
     ['md-enter-fence-tab',     'markdown', 'Enter', '```\n\tfoo‸', '```\n\tfoo\n\t‸'],
     ['md-enter-plain-tab',     'markdown', 'Enter', '- a\n\n\tb‸', '- a\n\n\tb\n\t‸'],
-    /* 頭に 0 の付いた番号は、桁を保って数える */
-    ['md-enter-zero-pad',      'markdown', 'Enter', '01. a‸', '01. a\n02. ‸'],
-    ['md-enter-zero-carry',    'markdown', 'Enter', '09. a‸', '09. a\n10. ‸'],
+    /* 新しく付ける番号はいつも 1 (spec §11.1)。頭に 0 の付いた番号は桁を保つ */
+    ['md-enter-zero-pad',      'markdown', 'Enter', '01. a‸', '01. a\n01. ‸'],
+    ['md-enter-zero-carry',    'markdown', 'Enter', '09. a‸', '09. a\n01. ‸'],
     ['md-enter-zero-caret',    'markdown', 'Enter', '001.‸ a', 'pass'],
     ['md-tab-zero-child',      'markdown', 'Tab',   '01. a\n- b‸', '01. a\n    - b‸']
 ];

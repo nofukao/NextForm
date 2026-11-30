@@ -3673,22 +3673,31 @@ function autoIndentPreviousAtDepth(lines, index, depth, notation) {
 
 /*
  * 深さを変えた項目の記号。移った先の直前の項目 (template) があればその記号に
- * 合わせ (番号つきなら番号 +1)、無ければ自分の記号 (番号つきなら 1 から)。
- * CommonMark では、同じ深さでも記号が違うと別の箇条書きに分かれるため。
+ * 合わせ、無ければ自分の記号のまま。CommonMark では、同じ深さでも記号が違うと
+ * 別の箇条書きに分かれるため。番号つきの番号はいつも 1 (autoIndentNextNumber())。
  */
 function autoIndentAdoptMarker(p, template) {
     var q = {marker: p.marker, number: p.number, numberText: p.numberText, delim: p.delim,
 	     space: p.space, check: p.check};
     if(template) {
 	q.marker = template.marker;
-	q.number = template.number !== null ? template.number + 1 : null;
-	q.numberText = template.number !== null ? autoIndentFormatNumber(q.number, template.numberText) : '';
+	q.number = template.number !== null ? 1 : null;
+	q.numberText = template.number !== null ? autoIndentNextNumber(template) : '';
 	q.delim = template.delim;
     } else if(q.number !== null) {
 	q.number = 1;
-	q.numberText = '1';
+	q.numberText = autoIndentNextNumber(p);
     }
     return q;
+}
+
+/*
+ * 新しく付ける番号 (書いたとおりの文字)。いつも 1 で、頭に 0 の付いた番号 (01.) なら
+ * 同じ桁に揃える。CommonMark では 2 つめ以降の番号は表示に使われないので、1. 1. 1. と
+ * 書いても 1, 2, 3 と表示され、途中に項目を足しても原文と表示の番号がずれない (spec §11.1)。
+ */
+function autoIndentNextNumber(p) {
+    return autoIndentFormatNumber(1, p.numberText);
 }
 
 function autoIndentEdit(from, to, text, selectionStart, selectionEnd) {
@@ -3757,8 +3766,8 @@ function autoIndentNewline(text, start, end, notation) {
 	}
 	var next = p.quote + autoIndentSpaces(autoIndentColumns(p.indent));
 	if(p.isList) {
-	    var n = {marker: p.marker, number: (p.number !== null ? p.number + 1 : null),
-		     numberText: (p.number !== null ? autoIndentFormatNumber(p.number + 1, p.numberText) : ''),
+	    var n = {marker: p.marker, number: (p.number !== null ? 1 : null),
+		     numberText: (p.number !== null ? autoIndentNextNumber(p) : ''),
 		     delim: p.delim, space: p.space, check: (p.check !== '' ? '[ ]' + p.check.slice(3) : '')};
 	    next += autoIndentMarkerText(n);
 	}
