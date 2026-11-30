@@ -30,6 +30,11 @@ var config = {
 	'default': 'true',
 	'description': 'Enable wiki notation completion'
     },
+    'autoIndentEnable': {
+	'type': 'boolean',
+	'default': 'true',
+	'description': 'Continue lists by Enter and nest them by Tab'
+    },
     'editDobuleClick': {
 	'type': 'boolean',
 	'default': 'true',
@@ -1605,6 +1610,12 @@ Element.prototype.wikiHelperCompletionSetup = function() {
     });
 
     textarea.observe('keyup', function(event) {
+	/* オートインデントが記号を入れた直後は、その記号に窓を開かない (autoIndentApply()) */
+	if(textarea.autoIndentInserted) {
+	    textarea.autoIndentInserted = false;
+	    lastTextareaValue = textarea.value;
+	    return;
+	}
 	if(completionEnable || wikiHelperCompletionEnableTemporary) {
 	    if(!completionDone && lastTextareaValue != textarea.value) {
 		updateCompletionWindow();
@@ -1789,6 +1800,7 @@ function wikiEditCreateTextForm(hiddens, onsubmit, isSimple, oncontinue) {
 
     var textarea = wikiEditCreateTextarea();
     textarea.wikiHelperCompletionSetup();
+    textarea.autoIndentSetup();
     form.appendChild(textarea);
     textarea.revertWarningSetup();
 
@@ -1871,6 +1883,7 @@ function wikiHelperSetup() {
 	textarea.revertWarningSetup();
 	if(form.match('.type_wiki'))
 	    textarea.wikiHelperCompletionSetup();
+	textarea.autoIndentSetup();
 	if(viewport) {
 	    textarea.style.height = viewport.height * 0.7 + 'px';
 	}
@@ -3837,6 +3850,107 @@ function autoIndentShift(text, start, end, notation, direction) {
     return autoIndentEdit(blockStart, blockEnd, newLines.join('\n'), map(start), map(end));
 }
 
+/*
+ * ここから下はキーの入口 (DOM に触る)。
+ *
+ * 部分編集で効かせるのは、行頭から始まる塊を開いた欄だけ。表のセル (TD・TH・TR)、
+ * 定義の箇条書きの語と説明 (DT・DD)、テンプレートの値などの文中の要素 (SPAN など) は
+ * 行の途中から切り出すので外す (「-5度」のような値を箇条書きと取り違えないように)。
+ */
+var AUTO_INDENT_BLOCK_TAGS = ['SECTION', 'ARTICLE', 'DIV', 'P', 'LI', 'UL', 'OL', 'PRE', 'BLOCKQUOTE',
+			      'TABLE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'DETAILS', 'DL', 'FIGURE'];
+
+/*
+ * 欄の記法 ('markdown' / 'wiki')。効かせない欄なら null。キーを押したときに見る
+ * (部分編集の欄は、種別のクラスと開いた要素 editElement が欄を作ったあとで付く)。
+ * 種別のクラスが無い欄 (参照ページの差し込み) と文字だけのページ (type_text) は null。
+ */
+function autoIndentNotation(textarea) {
+    var form = textarea.form;
+    if(!form)
+	return null;
+    var classes = ' ' + form.className + ' ';
+    var notation = classes.indexOf(' type_markdown ') >= 0 ? 'markdown' :
+	(classes.indexOf(' type_wiki ') >= 0 ? 'wiki' : null);
+    if(notation === null)
+	return null;
+    if(form.editElement && AUTO_INDENT_BLOCK_TAGS.indexOf(form.editElement.tagName) < 0)
+	return null;
+    return notation;
+}
+
+/*
+ * 置き換えを欄に入れる。execCommand で入れると、手で打ったのと同じく Ctrl+Z 1 回で
+ * 戻せ、input イベントも出る。使えないブラウザでは値を代入する (Ctrl+Z の履歴は切れる)。
+ * 本文を変えたときは autoIndentInserted を立てる (補完の窓が、入れた記号に反応しないように)。
+ */
+function autoIndentApply(textarea, edit) {
+    if(edit.from === edit.to && edit.text === '') {
+	textarea.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+	return;
+    }
+    var before = textarea.value;
+    var expected = before.slice(0, edit.from) + edit.text + before.slice(edit.to);
+    var done = false;
+    textarea.setSelectionRange(edit.from, edit.to);
+    try {
+	if(edit.text === '')
+	    done = document.execCommand('delete', false, null);
+	else
+	    done = document.execCommand('insertText', false, edit.text);
+    } catch(e) {
+	done = false;
+    }
+    if(!done || textarea.value !== expected)
+	textarea.value = expected;
+    textarea.setSelectionRange(edit.selectionStart, edit.selectionEnd);
+    textarea.autoIndentInserted = true;
+}
+
+function autoIndentKeydown(textarea, event) {
+    if(configGet('autoIndentEnable') != 'true')
+	return;
+    /* 補完の窓が Enter を使ったとき */
+    if(event.defaultPrevented)
+	return;
+    /* 日本語入力の変換中 (Safari は確定の Enter で isComposing が false になり、keyCode が 229 になる) */
+    if(event.isComposing || event.keyCode == 229)
+	return;
+    if(event.ctrlKey || event.altKey || event.metaKey)
+	return;
+    var key = event.key || (event.keyCode == 13 ? 'Enter' : (event.keyCode == 9 ? 'Tab' : ''));
+    if(key !== 'Enter' && key !== 'Tab')
+	return;
+    /* Shift+Enter はふつうの改行 (続けたくないときの逃げ道) */
+    if(key === 'Enter' && event.shiftKey)
+	return;
+    var notation = autoIndentNotation(textarea);
+    if(notation === null)
+	return;
+
+    var edit;
+    if(key === 'Enter')
+	edit = autoIndentNewline(textarea.value, textarea.selectionStart, textarea.selectionEnd, notation);
+    else
+	edit = autoIndentShift(textarea.value, textarea.selectionStart, textarea.selectionEnd, notation,
+			       event.shiftKey ? -1 : 1);
+    if(edit === null)
+	return;
+    event.preventDefault();
+    autoIndentApply(textarea, edit);
+}
+
+/* 編集欄に Enter / Tab の処理を付ける。何度呼んでも 1 回だけ付く */
+Element.prototype.autoIndentSetup = function() {
+    var textarea = this;
+    if(textarea.autoIndentObserved)
+	return;
+    textarea.autoIndentObserved = true;
+    textarea.observe('keydown', function(event) {
+	autoIndentKeydown(textarea, event);
+    });
+}
+
 var LANGUAGE = {
     'ja' : {
 	'Select all': 'すべて選択',
@@ -3905,6 +4019,7 @@ var LANGUAGE = {
 
 	'Editing preferences (saved in the browser)': '編集設定 (ブラウザに保存されます)',
 	'Enable wiki notation completion': 'Wiki記法の補完機能を使用する',
+	'Continue lists by Enter and nest them by Tab': 'Enterで箇条書きを続け，Tabで入れ子にする',
 	'Edit by double click': 'ダブルクリックで編集',
 	'Edit by Alt+click': 'Alt+クリックで編集',
 	'Edit by Control+click': 'Control+クリックで編集',
