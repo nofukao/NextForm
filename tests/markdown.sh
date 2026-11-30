@@ -38,6 +38,8 @@
 #      無いページには付けない (色調で Markdown のページへのリンクの色を変えるため)
 #  14. 編集画面に記法の札 (Markdown / Wiki) が出ること
 #  21. フロントマターの値を引用符の 1 組で囲んだときの読み方
+#  22. 見出しの節の深さの印 (data-section-level) — 本文の直下のブロックに、直前の
+#      見出しの # の数を付けること (テーマがこれで字下げする)
 #
 # ページを作って消すので、必ず複製したサイトに対して実行する。
 # 複製元には触らない。sudo が要る。
@@ -1087,6 +1089,102 @@ check_eq "今までどおり: 1 組で囲んだふつうの値" "会議メモ" "
 helper write "MarkdownTest/Quote" "$(printf -- '---\ntags:\n  - "a b"\n  - "'"'"'c'"'"'"\n---\n\n本文\n')" > /dev/null
 check_eq "今までどおり: タグは項目ごとに引用符を落とし、空白で分ける" "a b c" \
          "$(value_of "$(helper tags "MarkdownTest/Quote")" tags)"
+echo
+
+echo "22. 見出しの節の深さの印 (data-section-level)"
+# Markdown の見出しはフラットなので、テーマが節ごと字下げできるように、本文の直下の
+# ブロックに「直前の見出しの # の数」を付ける (markdown_set_section_levels())。
+# 見出し自身には付けない (CSS が h3〜h6 を直に指す)。中 (引用・箇条書き・折りたたみ) は
+# 辿らない。外側のブロックが下がれば中も下がる。
+# 本文の直下の子を「タグ.class  印  中に印があるか  文字」の行にする
+section_levels() {
+    printf '%s' "$1" | python3 -c '
+import re, sys
+from html.parser import HTMLParser
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+class P(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth = 0
+        self.root = None
+        self.done = False
+        self.items = []
+    def handle_starttag(self, tag, attrs):
+        if self.done:
+            return
+        a = dict(attrs)
+        if self.root is None:
+            if tag == "section" and "markdown" in (a.get("class") or "").split():
+                self.root = self.depth + 1
+        elif self.depth == self.root:
+            cls = (a.get("class") or "").split()
+            self.items.append([tag + ("." + cls[0] if cls else ""), a.get("data-section-level", "-"), "no", ""])
+        elif self.depth > self.root and "data-section-level" in a and self.items:
+            self.items[-1][2] = "yes"
+        if tag not in VOID:
+            self.depth += 1
+    def handle_endtag(self, tag):
+        if self.done or tag in VOID:
+            return
+        self.depth -= 1
+        if self.root is not None and self.depth < self.root:
+            self.done = True
+    def handle_data(self, data):
+        if self.root is not None and not self.done and self.depth > self.root and self.items:
+            self.items[-1][3] += data
+p = P()
+p.feed(sys.stdin.read())
+for tag, level, inner, text in p.items:
+    print("\t".join([tag, level, inner, re.sub(r"\s+", " ", text).strip()[:30]]))
+'
+}
+# 文字が $1 で始まる最初の子の「タグ:印:中に印があるか」
+section_level_of() {
+    printf '%s\n' "$SL" | awk -F'\t' -v t="$1" 'index($4, t) == 1 { print $1 ":" $2 ":" $3; exit }'
+}
+S="MarkdownTest/Section"
+helper write "$S/Part" "$(printf -- '## 部品の見出し\n\n部品の本文\n')" > /dev/null
+helper write "$S" "$(printf -- '%s\n' \
+    '最初の見出しの前の段落' '' \
+    '# 一の見出し' '' '一の本文' '' \
+    '## 二の見出し' '' '二の本文' '' \
+    '### 三の見出し' '' '三の本文' '' \
+    '- 三の箇条書き' '' \
+    '> 三の引用' '>' '> ##### 引用の中の見出し' '>' '> 引用の中の段落' '' \
+    '三の続き' '' \
+    ':::details #### 四の折りたたみ' '折りたたみの中の段落' ':::' '' \
+    ':::details 札だけの折りたたみ' '札だけの中身' ':::' '' \
+    '#### 四の見出し' '' '四の本文[^1]' '' \
+    '## 二に戻る' '' '二に戻った本文' '' \
+    '#### 飛んだ四' '' '飛んだ四の本文' '' \
+    '[TOC]' '' \
+    '![取り込み](./Part)' '' \
+    '[^1]: 脚注の本文')" > /dev/null
+SL="$(section_levels "$(main_html "$S")")"
+check_eq "最初の見出しの前のブロックには付けない" "p:-:no" "$(section_level_of '最初の見出しの前の段落')"
+check_eq "見出し自身には付けない" "h1:-:no|h2:-:no|h3:-:no|h4:-:no" \
+         "$(section_level_of '一の見出し')|$(section_level_of '二の見出し')|$(section_level_of '三の見出し')|$(section_level_of '四の見出し')"
+check_eq "# の後ろは 1、## の後ろは 2、### の後ろは 3" "p:1:no|p:2:no|p:3:no" \
+         "$(section_level_of '一の本文')|$(section_level_of '二の本文')|$(section_level_of '三の本文')"
+check_eq "箇条書きと引用はまとめて 1 つ。中には付けない" "ul:3:no|blockquote:3:no" \
+         "$(section_level_of '三の箇条書き')|$(section_level_of '三の引用')"
+check_eq "  引用の中の見出しは節を区切らない" "p:3:no" "$(section_level_of '三の続き')"
+check_eq "# を書いた折りたたみは、その段の見出しとして付ける。中には付けない" "details:4:no" \
+         "$(section_level_of '四の折りたたみ')"
+check_eq "  後ろのブロックの段は変えない。# を書かない折りたたみはふつうのブロック" "details:3:no" \
+         "$(section_level_of '札だけの折りたたみ')"
+check_eq "#### の後ろは 4" "p:4:no" "$(section_level_of '四の本文')"
+check_eq "浅い見出しに戻れば戻る" "p:2:no" "$(section_level_of '二に戻った本文')"
+check_eq "段を飛ばしても # の数どおり" "p:4:no" "$(section_level_of '飛んだ四の本文')"
+check_eq "目次 [TOC] にも付ける" "section.summary:4" \
+         "$(printf '%s\n' "$SL" | awk -F'\t' '$1 ~ /^section\.summary/ { print $1 ":" $2; exit }')"
+check_eq "取り込み (div.embed) にも付ける。中は取り込んだページ自身の印" "div.embed:4:yes" \
+         "$(section_level_of '部品の見出し')"
+check_eq "脚注には付けない (ページ全体のもの)" "div.footnotes:-" \
+         "$(printf '%s\n' "$SL" | awk -F'\t' '$1 == "div.footnotes" { print $1 ":" $2; exit }')"
+# 見出しが 1 つも無いページには何も付けない
+helper write "$S/Flat" "$(printf -- '段落だけ\n\n- 箇条書き\n')" > /dev/null
+check_eq "見出しの無いページには付けない" "no" "$(contains "$(main_html "$S/Flat")" 'data-section-level')"
 echo
 
 helper cleanup > /dev/null
