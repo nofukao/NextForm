@@ -264,13 +264,13 @@ Markdownの編集欄には，左に太い線も付きます．
 
 編集欄では，箇条書きの行で''Enter''を押すと，次の行にも同じ記号が入ります(番号つきは''1.''が入ります．番号は表示のときに振られるので，途中に項目を足しても表示とずれません)．
 中身が空の項目で''Enter''を押すと1段上がり，いちばん外なら記号が消えて箇条書きを抜けます．
-記号を入れずに改行したいときは''Shift+Enter''を押します．
+Markdownの箇条書きの項目で''Shift+Enter''を押すと，記号を付けずに，その項目の中身の位置まで下げた行になります(同じ項目の中で改行します)．そのほかの行の''Shift+Enter''は，ふつうの改行です．
 
 ''Tab''は編集欄の中で働き，押した行に合わせて1段深くします(''Shift+Tab''は1段浅くします)．
 :箇条書き|項目を1段下げます(下に続く子の項目も一緒に動きます)．いちばん外の項目で''Shift+Tab''を押すと，記号を外して段落に戻します．
 :表の行|次のセルへ移り，セルの中身を選びます(''Shift+Tab''は前のセルへ)．
 :見出し|1段深くします(""##""から""###""へ．Wiki記法は""*""から""**""へ)．
-:コード|字下げを入れます(選んだ行はまとめて動きます)．
+:コード|字下げを入れます(選んだ行はまとめて動きます)．Markdownのコードブロックの開きか閉じの行では，ブロックを丸ごとすぐ上の項目の中へ1段入れます(''Shift+Tab''は1段外へ)．
 :段落|箇条書きの項目にします．
 :そのほか|何もしません．
 編集欄の外(保存のボタンなど)へ移るには，''Esc''を押してから''Tab''を押します．保存は''Alt+S''(Firefoxでは''Alt+Shift+S''，Macでは''Control+Option+S'')でもできます．
@@ -843,13 +843,13 @@ Press ''Preview'' on the editing screen to check the converted result before sav
 
 In the edit box, pressing ''Enter'' on a list item puts the same marker on the next line too (a numbered item gets ''1.''; the numbers are given when the page is shown, so adding an item in the middle does not put them out of step).
 Pressing ''Enter'' on an empty item moves it one level up, and on the outermost level removes the marker and leaves the list.
-To start a new line without a marker, press ''Shift+Enter''.
+In Markdown, ''Shift+Enter'' on a list item starts a new line without a marker, indented to the content of the item (a new line inside the same item). Elsewhere ''Shift+Enter'' is a plain new line.
 
 ''Tab'' works inside the edit box and goes one level deeper on the line you press it on (''Shift+Tab'' goes one level shallower).
 :List item|Moves the item one level down (the child items below it move together). ''Shift+Tab'' on an outermost item removes the marker and makes it a paragraph again.
 :Table row|Moves to the next cell and selects its content (''Shift+Tab'' moves to the previous cell).
 :Heading|Makes it one level deeper (""##"" to ""###""; ""*"" to ""**"" in Wiki notation).
-:Code|Inserts an indent (selected lines move together).
+:Code|Inserts an indent (selected lines move together). On the opening or closing line of a Markdown code block, moves the whole block one level into the item just above (''Shift+Tab'' moves it one level out).
 :Paragraph|Makes it a list item.
 :Anything else|Does nothing.
 To move out of the edit box (to the save buttons and so on), press ''Esc'' and then ''Tab''. You can also save with ''Alt+S'' (''Alt+Shift+S'' in Firefox, ''Control+Option+S'' on a Mac).
@@ -1580,6 +1580,7 @@ Wiki記法の節と違い，Markdown記法の見出しは折りたたみを持�
 段を変えた項目の記号は，移った先の直前の項目に合わせます(記号が違うと，別の箇条書きに分かれるためです)．
 中身が空の項目で''Enter''を押すと1段上がり，いちばん外なら記号が消えて空行が1行入ります(続けて書いた文が，最後の項目の続きにならないように)．
 コードブロックとフロントマターの中では，字下げだけを保ちます．
+項目の中にコードブロックを入れるには，開きの行($bq$$bq$$bq$)を項目の中身の始まりまで下げます(- の下は半角スペース2つ，1. の下は3つ)．項目の行で''Shift+Enter''を押すと，その位置まで下げた行になるので，続けて$bq$$bq$$bq$と打ちます．左詰めのコードブロックは項目に入らず，そこで箇条書きが終わります．すでにあるコードブロックは，開きの行で''Tab''を押すと，丸ごとすぐ上の項目に入ります．
 入るのは手で打つのと同じ記号と半角スペースだけで，ほかのソフトで開いても同じ箇条書きに見えます．
 くわしくは[[ページの操作:../../PageMenu#編集]]を見てください．
 
@@ -2221,6 +2222,7 @@ Pressing ''Tab'' on a plain paragraph line makes it a list item.
 An item moved to another level takes the marker of the item just before it on that level (different markers would split the list).
 Pressing ''Enter'' on an empty item moves it one level up, and on the outermost level removes the marker and adds an empty line (so that what you write next does not become part of the last item).
 Inside code blocks and the front matter, only the indent is kept.
+To put a code block into an item, indent its opening line ($bq$$bq$$bq$) to the start of the content of the item (two spaces under - , three under 1. ). ''Shift+Enter'' on the item gives a line indented that far, so type $bq$$bq$$bq$ there. A code block at the left edge does not go into the item and ends the list. ''Tab'' on the opening line of an existing code block moves the whole block into the item just above.
 Only the markers and half-width spaces you would type yourself are added, so the list looks the same in other software.
 See [[Page menu:../../PageMenu#Edit]] for more.
 
