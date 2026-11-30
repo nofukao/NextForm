@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>編集欄のオートインデントの検査</title>
+<script>
+/* nextform.js より前に付け、読み込みや起動の誤りも結果に入れる */
+var EDITOR_PAGE_ERRORS = [];
+window.addEventListener('error', function(event) {
+    EDITOR_PAGE_ERRORS.push(event.message + ' (' + event.filename + ':' + event.lineno + ')');
+});
+</script>
+<script src="prototype.js"></script>
+<script src="nextform.js"></script>
+<script src="cases.js"></script>
+<script src="runner.js"></script>
+</head>
+<body>
+<ul class="messages"></ul>
+<h1>編集欄のオートインデントの検査</h1>
+<p id="summary">実行中…</p>
+<div id="work"></div>
+<ol id="failures"></ol>
+</body>
+</html>
