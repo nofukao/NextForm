@@ -684,7 +684,9 @@ echo "13. Markdown のページへのリンクに印を付けること"
 # 行き先が種別 Markdown のページなら a に type_markdown を付ける。色調の
 # 「Markdown のページ」用のリンクの色はこれに当たる。wiki のページと無いページには
 # 付けない (wiki のリンクは今までどおりの出力のまま)。リンク元の種別には依らない。
-LINKS_BODY="$(printf -- '[[%s]] と [[%s]] と [[MarkdownTest/Nothing]]\n' "$P_HEAD" "$P_WIKI")"
+# 同じ本文を Markdown と Wiki 記法の両方で書くので、トップの階層から (/) 書く
+# (名前だけは Markdown では子、Wiki 記法ではトップの階層。/ はどちらもトップの階層)
+LINKS_BODY="$(printf -- '[[/%s]] と [[/%s]] と [[/MarkdownTest/Nothing]]\n' "$P_HEAD" "$P_WIKI")"
 helper write "$P_LINKS" "$LINKS_BODY" > /dev/null
 L_HTML="$(main_html "$P_LINKS")"
 check_eq "Markdown のページへのリンクに付く" "yes" \

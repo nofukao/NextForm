@@ -39,19 +39,19 @@ function example($argument) { return "test"; }
 
 表の中の `[[ページ|表示名]]` は、区切りの `|` を逃がさなくても 1 つのセルに収まる。
 
-| [[GoldenMaster/Top|見出し行のリンク]] | 説明 |
+| [[/GoldenMaster/Top|見出し行のリンク]] | 説明 |
 |---|---|
-| [[GoldenMaster/Syntax|表示名つき]] | 逃がさずに書いたもの |
-| [[GoldenMaster/Syntax\|逃がしたもの]] | これまでどおり |
+| [[/GoldenMaster/Syntax|表示名つき]] | 逃がさずに書いたもの |
+| [[/GoldenMaster/Syntax\|逃がしたもの]] | これまでどおり |
 | [[../Markdown]] | 表示名の無いもの |
 | リンクの外の | 区切り | は区切りのまま |
 
 ## リンク
 
 [通常のリンク](https://example.com/)、自動リンク https://example.com/auto 、
-それから [[GoldenMaster/Top]] と [[GoldenMaster/Syntax|表示名つき]]、
-相対指定の [[../Markdown]]、存在しない [[GoldenMaster/NoSuchPage]]、
-見出しを指す [[GoldenMaster/Syntax#その他の記法]]。
+それから [[/GoldenMaster/Top]] と [[/GoldenMaster/Syntax|表示名つき]]、
+相対指定の [[../Markdown]]、存在しない [[/GoldenMaster/NoSuchPage]]、
+見出しを指す [[/GoldenMaster/Syntax#その他の記法]]。
 コードの中の `[[GoldenMaster/Top]]` はリンクにならない。
 
 ページの中の見出しへ: [文字で書く](#箇条書き)、[空白入り](<#生 HTML>)、
