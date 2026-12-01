@@ -23,7 +23,8 @@
  *
  *   調べるのは種別 Markdown のページと、添付した Markdown (.md)。
  *   .md の中では、.md を添付したページが起点になる。
- *   Markdown の中の [[...]] と Wiki 記法は変わっていないので見ない。
+ *   Markdown の中の [[...]] と Wiki 記法は 0.13.0 では変わっていないので見ない。
+ *   Markdown の中の [[...]] は 0.25.0 で変わった。そちらは markdown_wikilink_check が見る。
  *
  * 出すもの:
  *
