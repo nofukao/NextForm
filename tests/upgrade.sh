@@ -594,6 +594,43 @@ BAD_STORAGE=$(sudo find "${TEST_SITE}/storage" \! -user "${SITE_OWNER%%:*}" -pri
 check_eq  "  root で流しても storage/ に root の持ち物を残さない" "" "$BAD_STORAGE"
 echo
 
+# --- 0.25.0 より前の NextForm から: Markdown の [[名前]] の行き先 -----------
+# 0.25.0 で Markdown の [[名前]] の行き先を [説明](行き先) と同じ規則にした。
+# 直すのは利用者なので、ツールは調べ方を知らせるだけ。docs/upgrade-guide.md の
+# 「Markdown の [[名前]] の行き先を確かめる」と 1 対 1。
+echo "[19] 0.25.0 より前の NextForm から: Markdown の [[名前]] の行き先"
+sleep 1
+sudo sed -i "s/define('NEXTFORM_VERSION', *'[^']*')/define('NEXTFORM_VERSION', '0.24.0')/" \
+     "${TEST_SITE}/app/version.inc"
+sudo php "${DIST}/NextForm/app/tool/upgrade" "${TEST_SITE}/index.php" --yes --force \
+     > "${DIST}/from-0.24.log" 2>&1
+rc=$?
+[[ $rc -ne 0 ]] && sed 's/^/  | /' "${DIST}/from-0.24.log" | tail -30
+check_eq  "0.24.0 からのアップグレードが正常終了する" "0" "$rc"
+check_cmd "Markdown の [[名前]] の行き先を確かめるよう知らせる" \
+          "grep -q 'Markdown の \[\[名前\]\] の行き先を確かめてください (0.25.0)' '${DIST}/from-0.24.log'"
+check_cmd "  調べるコマンドを出す" \
+          "grep -q 'php .*/app/tool/markdown_wikilink_check .*/index.php --user 管理者名' '${DIST}/from-0.24.log'"
+check_cmd "  書き出しを強制でやり直すよう知らせる" \
+          "grep -q '書き出しを強制でやり直してください' '${DIST}/from-0.24.log'"
+check_cmd "  0.24.0 からなら、0.14.0・0.22.0 のことは知らせない" \
+          "! grep -qE '\((0\.14\.0|0\.22\.0)\):' '${DIST}/from-0.24.log'"
+check_cmd "  0.13.0 からのとき ([18]) も知らせていた" \
+          "grep -q 'Markdown の \[\[名前\]\] の行き先を確かめてください (0.25.0)' '${DIST}/from-0.13.log'"
+check_cmd "  ToraToraWiki からは知らせない (Markdown のページが無い)" \
+          "! grep -q 'markdown_wikilink_check' '${DIST}/upgrade.log'"
+check_cmd "  手順書にも同じコマンドがある" \
+          "grep -q '^php app/tool/markdown_wikilink_check /path/to/wiki/index.php --user 管理者名$' '${REPO_ROOT}/docs/upgrade-guide.md'"
+check_cmd "  手順書の節の見出し" \
+          "grep -q '^### Markdown の \`\[\[名前\]\]\` の行き先を確かめる ★0.25.0★$' '${REPO_ROOT}/docs/upgrade-guide.md'"
+# 手順書のコマンドを実走する。tora2 の複製に Markdown のページは無い
+WIKILINK_CHECK=$(sudo php "${TEST_SITE}/app/tool/markdown_wikilink_check" "${TEST_SITE}/index.php" --user admin 2>&1)
+check_eq  "  そのコマンドが動く (直すものが無ければ終了コード 0)" "0" "$?"
+check_cmd "  直すものが無いと言う" "grep -q '問題なし' <<< \"\$WIKILINK_CHECK\""
+BAD_STORAGE=$(sudo find "${TEST_SITE}/storage" \! -user "${SITE_OWNER%%:*}" -printf '%P\n' 2>/dev/null | head -5)
+check_eq  "  root で流しても storage/ に root の持ち物を残さない" "" "$BAD_STORAGE"
+echo
+
 echo "----------------------------------------"
 if [[ $fail -eq 0 ]]; then
     echo "全 ${total} 項目 ok"
