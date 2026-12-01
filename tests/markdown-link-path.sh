@@ -20,12 +20,16 @@
 #   /名前       トップ階層。リンクでも画像でも同じ
 #
 # 添付した .md の中では、.md を添付したページが「そのページ」になる。
-# Markdown の中の [[...]] は Wiki 記法と同じ規則のまま (名前 = トップ階層)。
+# Markdown の中の [[...]] も 0.25.0 から同じ規則 (名前 = 子。unix型)。
+# Wiki 記法の [[...]] は今までどおり (名前 = トップ階層。toratorawiki型)。
+# 表示名を書かない [[...]] は、先頭の / か ./ を 1 つ外して表示する。
 #
 # 0.12.0 までは、名前をまず子として探し、無ければトップ階層として読んでいた。
 # リンクの /… はページにせず、サイトの根からの URL として残していた。
 # app/tool/markdown_link_check は、その違いで行き先が変わったリンクのうち、
 # 直す必要のあるものを出す。
+# app/tool/markdown_wikilink_check は、0.25.0 で Markdown の [[名前]] の
+# 行き先が変わったもののうち、直す必要のあるものを出す。
 #
 # ページと添付を作るので、必ず複製したサイトに対して実行する。
 # 複製元には触らない。sudo が要る。
@@ -96,6 +100,17 @@ link_target() {
     fi
 }
 
+# $1 HTML  $2 リンクの文字。そのリンクの href の # より後ろ (見出しの id)
+link_fragment() {
+    printf '%s' "$1" | grep -o "<a [^>]*>$2</a>" | head -1 \
+        | sed -n 's/.*href="[^"#]*#\([^"]*\)".*/\1/p'
+}
+
+# $1 HTML。最初の h2 の id
+h2_id() {
+    printf '%s' "$1" | grep -o '<h2 [^>]*>' | head -1 | sed -n 's/.* id="\([^"]*\)".*/\1/p'
+}
+
 # $1 HTML  $2 代替テキスト。その画像が埋め込んでいるページ名
 image_target() {
     printf '%s' "$1" | grep -o "<img [^>]*alt=\"$2\"[^>]*>" | head -1 \
@@ -129,6 +144,31 @@ check_tool() {
         "${SITE}/index.php" --user "$WIKI_ADMIN" --base "$P" "$@" 2>&1
 }
 
+check_wikilink_tool() {
+    sudo -u "$SITE_OWNER" php "${SITE}/app/tool/markdown_wikilink_check" \
+        "${SITE}/index.php" --user "$WIKI_ADMIN" --base "$WT" "$@" 2>&1
+}
+
+# 履歴の版を作る (tests/history-restore-helper.php の backup-now)
+history_helper() {
+    sudo -u "$SITE_OWNER" php -d memory_limit=512M \
+        "${SITE}/history-restore-helper.php" "${SITE}/index.php" "$WIKI_ADMIN" "$@" 2>/dev/null
+}
+
+put_wiki() {
+    if [[ "$(value_of "$(helper write-wiki "$1" "$2")" written)" != "1" ]]; then
+        echo "ページを作れませんでした: $1" >&2
+        exit 1
+    fi
+}
+
+set_setting() {
+    if [[ "$(value_of "$(helper set-setting "$1" "$2")" saved)" != "1" ]]; then
+        echo "設定を書けませんでした: $1" >&2
+        exit 1
+    fi
+}
+
 # storage/page の中身の指紋 (道具が書き換えないことを見る)
 page_fingerprint() {
     sudo find "${SITE}/storage/page" -type f -printf '%P %s %T@\n' | sort | md5sum
@@ -152,8 +192,9 @@ SITE_OWNER=$(sudo stat -c '%U' "${SITE}/index.php")
 # 複製元に配置済みのコードではなく、リポジトリの作業ツリーを検証する
 sudo rsync -a --delete "${REPO_ROOT}/NextForm/app/"      "${SITE}/app/"
 sudo rsync -a --delete "${REPO_ROOT}/NextForm/resource/" "${SITE}/resource/"
-sudo cp "${REPO_ROOT}/tests/file-html-helper.php" "${SITE}/"
-sudo chown -R "$SITE_OWNER" "${SITE}/app" "${SITE}/resource" "${SITE}/file-html-helper.php"
+sudo cp "${REPO_ROOT}/tests/file-html-helper.php" "${REPO_ROOT}/tests/history-restore-helper.php" "${SITE}/"
+sudo chown -R "$SITE_OWNER" "${SITE}/app" "${SITE}/resource" "${SITE}/file-html-helper.php" \
+    "${SITE}/history-restore-helper.php"
 
 if [[ "$(curl -sk -o /dev/null -w '%{http_code}' "${URL}/")" != "200" ]]; then
     echo "検証サイトが $URL で見えません。" >&2
@@ -221,6 +262,8 @@ check_eq "トップに同じ名前があっても子"  "$P/$T"           "$(link
 check_eq "まだ無いページも子を指す (押すと子として作る)" \
                                           "$P/まだ無いページ" "$(link_target "$HTML" 'まだ無い名前')"
 check_eq "両方にあるときは子"            "$P/両方.pdf"     "$(link_target "$HTML" '名前だけの両方')"
+check_eq "[[名前]] も子 (0.25.0 から。詳しくは 9.)" \
+                                          "$P/$T"           "$(link_target "$HTML" 'wiki のリンク')"
 echo
 
 echo "2. ./ と ../ はこれまでどおり"
@@ -240,8 +283,6 @@ check_eq "  URL のままにしない" "no" "$(contains "$top_page" 'URL ')"
 echo
 
 echo "4. 変わらないもの"
-check_eq "Markdown の中の [[名前]] はトップ階層 (Wiki 記法と同じ)" \
-                                          "$T"              "$(link_target "$HTML" 'wiki のリンク')"
 check_eq "? で始まるものは URL のまま"   "URL ?$T"         "$(link_target "$HTML" '? の URL')"
 check_eq "外部は URL のまま"             "URL https://example.com/" "$(link_target "$HTML" '外部')"
 echo
@@ -327,7 +368,235 @@ check_eq "トップの階層のページの .. はサイトのトップページ
                                           "$top_page"       "$(link_target "$(page_html "$R")" 'トップの階層の親')"
 echo
 
-echo "9. PHP の警告が出ていないこと"
+echo "9. Markdown の [[..]] は unix型 (名前だけは子。0.25.0 から)"
+# docs/development/design-markdown-wikilink-path.md §3。入れ子のページから書いて、
+# 兄弟 (../) と親 (..) も見る。$P の外の木に置く (markdown_link_check の --base の外)
+W="WikiLinkTest"
+B="$W/中"
+put_markdown "$B/子" "子のページ"
+put_markdown "$W/兄弟" "兄弟のページ"
+put_markdown "WikiLinkTop" "トップの階層のページ"
+put_markdown "$B" "$(cat <<EOF
+## 見出し [[/WikiLinkTop]]
+
+- [[子]]
+- [[子|名前だけの表示名]]
+- [[WikiLinkTop|トップと同じ名前]]
+- [[子#見出し|見出しつきの子]]
+- [[./子|./ の子]]
+- [[../兄弟|../ の兄弟]]
+- [[/WikiLinkTop|/ のトップ]]
+- [[.|自分]]
+- [[..|親]]
+- [[/|根]]
+- [[#ここの見出し|ページの中]]
+- [[表示の名前]]
+- [[./表示の子]]
+- [[/表示のトップ]]
+- [[ /空白のトップ#x ]]
+- [[../表示の兄弟]]
+- [[//二つ]]
+- [[/]]
+- [[./]]
+- [[/#根の見出し]]
+- [[#ここの見出し]]
+- [[#見出し WikiLinkTop|新しい id]]
+- [[#見出し /WikiLinkTop|古い id]]
+
+| ページ | 説明 |
+|---|---|
+| [[表の子]] | 表の中 |
+EOF
+)"
+HTML="$(page_html "$B")"
+check_eq "[[名前]] は子"                 "$B/子"           "$(link_target "$HTML" '子')"
+check_eq "  表示名つきでも子"            "$B/子"           "$(link_target "$HTML" '名前だけの表示名')"
+check_eq "  トップの階層に同じ名前のページがあっても子" \
+                                          "$B/WikiLinkTop"  "$(link_target "$HTML" 'トップと同じ名前')"
+check_eq "  見出しつきでも子"            "$B/子"           "$(link_target "$HTML" '見出しつきの子')"
+check_eq "  表の中でも子"                "$B/表の子"       "$(link_target "$HTML" '表の子')"
+echo
+
+echo "10. [[..]] の ./ ../ / . .. # はこれまでどおり"
+check_eq "./名前 は子"                   "$B/子"           "$(link_target "$HTML" './ の子')"
+check_eq "../名前 は兄弟"                "$W/兄弟"         "$(link_target "$HTML" '../ の兄弟')"
+check_eq "/名前 はトップ階層"            "WikiLinkTop"     "$(link_target "$HTML" '/ のトップ')"
+check_eq ". は自分"                      "$B"              "$(link_target "$HTML" '自分')"
+check_eq ".. は親"                       "$W"              "$(link_target "$HTML" '親')"
+check_eq "/ だけはサイトのトップページ"  "$top_page"       "$(link_target "$HTML" '根')"
+check_eq "#見出し はそのページ"          "$B"              "$(link_target "$HTML" 'ページの中')"
+echo
+
+echo "11. 表示名を書かないときは、先頭の / か ./ を 1 つ外して表示する"
+# 表示の文字でリンクを探す。見つかれば、その文字で表示されている
+check_eq "名前だけはそのまま"            "$B/表示の名前"   "$(link_target "$HTML" '表示の名前')"
+check_eq "./ を外す"                     "$B/表示の子"     "$(link_target "$HTML" '表示の子')"
+check_eq "/ を外す"                      "表示のトップ"    "$(link_target "$HTML" '表示のトップ')"
+check_eq "前後の空白を取ってから外す (見出しつき)" \
+                                          "空白のトップ"    "$(link_target "$HTML" '空白のトップ#x')"
+check_eq "../ は外さない"                "$W/表示の兄弟"   "$(link_target "$HTML" '../表示の兄弟')"
+check_eq "外すのは 1 つだけ (//二つ は /二つ)" \
+                                          "二つ"            "$(link_target "$HTML" '/二つ')"
+check_eq "外すと名前が空になるものは書いたまま: /" \
+                                          "$top_page"       "$(link_target "$HTML" '/')"
+check_eq "  ./"                          "$B"              "$(link_target "$HTML" './')"
+check_eq "  /#見出し (トップページの見出し)" \
+                                          "$top_page"       "$(link_target "$HTML" '/#根の見出し')"
+check_eq "#見出し は書いたまま"          "$B"              "$(link_target "$HTML" '#ここの見出し')"
+# 見出しの id は見出しに見えている文字から作る。表示から / が外れると id も変わる
+H2_ID="$(h2_id "$HTML")"
+check_eq "  (前提) 見出しに id が付いている" "yes" "$([[ -n "$H2_ID" ]] && echo yes || echo no)"
+check_eq "見出しの中の [[/名前]] も外し、見出しの id はその文字から作る" \
+                                          "$H2_ID"          "$(link_fragment "$HTML" '新しい id')"
+check_eq "  外す前の文字 (/ 付き) の id ではない" "no" \
+         "$([[ "$H2_ID" == "$(link_fragment "$HTML" '古い id')" ]] && echo yes || echo no)"
+echo
+
+echo "12. 起点は描いているページ (添付した .md・取り込み・サイドページ・履歴)"
+printf -- '- [[添付の子]]\n' > "$WORK/wikilink.md"
+put_file "$B/読み物.md" "$WORK/wikilink.md" application/octet-stream
+check_eq "添付した .md の中は、添付したページの子" "$B/添付の子" \
+         "$(link_target "$(page_html "$B/読み物.md&action=view")" '添付の子')"
+printf -- '- [[添付のトップ]]\n' > "$WORK/wikilink-top.md"
+put_file "WikiLinkMd.md" "$WORK/wikilink-top.md" application/octet-stream
+check_eq "  トップの階層に添付した .md の中は、トップの階層" "添付のトップ" \
+         "$(link_target "$(page_html "WikiLinkMd.md&action=view")" '添付のトップ')"
+put_markdown "$W/取り込まれる" "- [[取り込みの子]]"
+put_wiki "WikiLinkInc" "&include([[$W/取り込まれる]]);"
+check_eq "Wiki 記法の &include で取り込んだ Markdown は、取り込まれるページの子" \
+         "$W/取り込まれる/取り込みの子" "$(link_target "$(page_html "WikiLinkInc")" '取り込みの子')"
+put_markdown "$W/取り込む" "![取り込み](/$W/取り込まれる)"
+check_eq "Markdown の ![説明](ページ) で取り込んだものも、取り込まれるページの子" \
+         "$W/取り込まれる/取り込みの子" "$(link_target "$(page_html "$W/取り込む")" '取り込みの子')"
+# サイドページは 13. の道具でも使う (道具の --base の下に置く)
+WT="WikiLinkTool"
+put_markdown "$WT/サイド" "$(printf -- '- [[サイドの子]]\n- [[WikiLinkTop|サイドのトップ]]\n')"
+set_setting SIDE_PAGENAME "$WT/サイド"
+check_eq "サイドページは、サイドページの子" "$WT/サイド/サイドの子" \
+         "$(link_target "$(page_html "WikiLinkTop")" 'サイドの子')"
+put_markdown "$W/履歴" "- [[履歴の子]]"
+HT="$(value_of "$(history_helper backup-now "$W/履歴")" backuptime)"
+put_markdown "$W/履歴" "- 新しい本文"
+check_eq "  (前提) 履歴の版がある" "yes" "$([[ -n "$HT" ]] && echo yes || echo no)"
+check_eq "履歴の古い版も新しい規則で読む (そのページの子)" "$W/履歴/履歴の子" \
+         "$(link_target "$(page_html "$W/履歴&option=history&action=page&backuptime=$HT")" '履歴の子')"
+# Wiki 記法は変えない。子に同じ名前があってもトップの階層
+put_markdown "WikiLinkWiki/WikiLinkTop" "子のページ"
+put_wiki "WikiLinkWiki" "[[Wiki の名前だけ>WikiLinkTop]]"
+check_eq "Wiki 記法の [[名前]] はトップの階層のまま" "WikiLinkTop" \
+         "$(link_target "$(page_html "WikiLinkWiki")" 'Wiki の名前だけ')"
+echo
+
+echo "13. markdown_wikilink_check — 0.25.0 で行き先が変わって直す必要のある [[..]] を出す"
+# 今の行き先 (子) と、これまでの行き先 (トップ階層) で分ける
+#   (a) これまでの行き先はあり、子は無い  → 出す
+#   (b) 両方ある                          → 出す
+#   (c) 子だけある / (d) どちらも無い     → 出さない
+ESC=$'\e'
+RLO=$'\xe2\x80\xae'   # U+202E (右から左に並べ替えて見せる)
+put_markdown "WikiLinkBoth" "トップの階層のページ"
+put_markdown "$WT/WikiLinkBoth" "子のページ"
+put_markdown "$WT/WikiLinkChild" "子のページ"
+put_markdown "$WT" "$(cat <<EOF
+# 道具の検査
+
+- [[WikiLinkTop]]
+- [[WikiLinkBoth|両方]]
+- [[WikiLinkChild]]
+- [[WikiLinkNone]]
+- [[/WikiLinkTop|/ 付き]]
+- [[./WikiLinkChild|./ 付き]]
+- \`[[WikiLinkTop|コードの中]]\`
+- [[ WikiLinkTop#見出し]]
+- [[WikiLinkTop|制御${ESC}c${RLO}文字]]
+
+| ページ | ファイル | ひな形 |
+|---|---|---|
+| [[WikiLinkTop]] | top.html | [[WikiLinkTop\|ひな形]] |
+
+:::details 囲みの中の表
+| ページ | ファイル |
+|---|---|
+| [[WikiLinkTop|囲みの中]] | x |
+:::
+
+> :::details 引用の中の表
+> | ページ | ファイル |
+> |---|---|
+> | [[WikiLinkTop|引用の中]] | x |
+> :::
+EOF
+)"
+printf -- '- [[WikiLinkTop|添付の中]]\n' > "$WORK/wikilink-tool.md"
+put_file "$WT/読み物.md" "$WORK/wikilink-tool.md" application/octet-stream
+put_wiki "$WT/Wiki" "[[WikiLinkTop]] [[Wiki 記法>WikiLinkTop]]"
+before="$(page_fingerprint)"
+OUT="$(check_wikilink_tool --list 0)"
+rc=$?
+after="$(page_fingerprint)"
+check_eq "見つかれば終了コード 1" "1" "$rc"
+check_eq "ページ・添付は書き換えない" "$before" "$after"
+check_eq "(a) を数える" "yes" "$(contains "$OUT" "行き先が無いページになるものが 9 本ある")"
+check_eq "(b) を数える" "yes" "$(contains "$OUT" "別の実在するページを指すものが 1 本ある")"
+check_eq "(a) ページ・行・今とこれまでの行き先・直した書き方" "yes" \
+         "$(contains "$OUT" "	$WT 3 行目: [[WikiLinkTop]] → $WT/WikiLinkTop (これまで WikiLinkTop)  直した書き方: [[/WikiLinkTop]]")"
+check_eq "(b) 表示名つき" "yes" \
+         "$(contains "$OUT" "	$WT 4 行目: [[WikiLinkBoth|両方]] → $WT/WikiLinkBoth (これまで WikiLinkBoth)  直した書き方: [[/WikiLinkBoth|両方]]")"
+check_eq "  (b) は子を指すつもりのときの書き方も示す" "yes" "$(contains "$OUT" "[[./名前]]")"
+check_eq "[[ の後の空白の後ろに / を足す" "yes" \
+         "$(contains "$OUT" "[[ WikiLinkTop#見出し]] → $WT/WikiLinkTop (これまで WikiLinkTop)  直した書き方: [[ /WikiLinkTop#見出し]]")"
+check_eq "表の 1 列目に印を付ける (書き出しの設定表かもしれない)" "yes" \
+         "$(contains "$OUT" "	$WT 15 行目: [[WikiLinkTop]] → $WT/WikiLinkTop (これまで WikiLinkTop)  直した書き方: [[/WikiLinkTop]] [表の 1 列目]")"
+check_eq "  3 列目にも" "yes" "$(contains "$OUT" "直した書き方: [[/WikiLinkTop|ひな形]] [表の 3 列目]")"
+# 囲みの閉じの ::: で閉じた表は、ライブラリが ::: の行を表の終わりにする
+check_eq "囲み (:::details) の中の表も、その行を出す" "yes" \
+         "$(contains "$OUT" "	$WT 20 行目: [[WikiLinkTop|囲みの中]] →")"
+check_eq "  引用の中の囲みの中の表も" "yes" \
+         "$(contains "$OUT" "	$WT 26 行目: [[WikiLinkTop|引用の中]] →")"
+check_eq "添付した .md の中も見る (起点は添付したページ)" "yes" \
+         "$(contains "$OUT" "	$WT/読み物.md 1 行目: [[WikiLinkTop|添付の中]] → $WT/WikiLinkTop (これまで WikiLinkTop)")"
+check_eq "サイドページに印を付ける" "yes" \
+         "$(contains "$OUT" "	$WT/サイド 2 行目: [[WikiLinkTop|サイドのトップ]] → $WT/サイド/WikiLinkTop (これまで WikiLinkTop)  直した書き方: [[/WikiLinkTop|サイドのトップ]] [サイドページ]")"
+check_eq "本文の制御文字を出さない" "no" "$(contains "$OUT" "$ESC")"
+check_eq "  表示の向きを変える文字も出さない" "no" "$(contains "$OUT" "$RLO")"
+check_eq "  制御文字を外して出す" "yes" "$(contains "$OUT" "[[WikiLinkTop|制御c文字]]")"
+check_eq "(c) 子だけあるものは出さない" "no" "$(contains "$OUT" "WikiLinkChild")"
+check_eq "(d) どちらも無いものは出さない" "no" "$(contains "$OUT" "WikiLinkNone")"
+check_eq "/ や ./ の付いたものは出さない" "no" "$(contains "$OUT" "付き]]")"
+check_eq "コードの中は出さない" "no" "$(contains "$OUT" "コードの中")"
+check_eq "Wiki 記法のページは見ない" "no" "$(contains "$OUT" "$WT/Wiki ")"
+check_eq "使い方の誤りは終了コード 2" "2" "$(check_wikilink_tool --list >/dev/null; echo $?)"
+echo
+
+echo "14. 直したあとは何も出さない"
+# トップの階層を指したいものは / を、子を指したいもの ((b) のうち) は ./ を足す
+put_markdown "$WT" "$(cat <<EOF
+- [[/WikiLinkTop]]
+- [[./WikiLinkBoth|両方]]
+- [[WikiLinkChild]]
+- [[ /WikiLinkTop#見出し]]
+
+| ページ | ファイル | ひな形 |
+|---|---|---|
+| [[/WikiLinkTop]] | top.html | [[/WikiLinkTop\|ひな形]] |
+EOF
+)"
+printf -- '- [[/WikiLinkTop|添付の中]]\n' > "$WORK/wikilink-tool.md"
+put_file "$WT/読み物.md" "$WORK/wikilink-tool.md" application/octet-stream
+put_markdown "$WT/サイド" "$(printf -- '- [[サイドの子]]\n- [[/WikiLinkTop|サイドのトップ]]\n')"
+OUT="$(check_wikilink_tool)"
+rc=$?
+check_eq "終了コード 0" "0" "$rc"
+check_eq "問題なしと出す" "yes" "$(contains "$OUT" "=> 問題なし")"
+check_eq "--quiet なら何も出さない" "" "$(check_wikilink_tool --quiet)"
+HTML="$(page_html "$WT")"
+check_eq "直したリンクはこれまでの行き先" "WikiLinkTop" "$(link_target "$HTML" 'WikiLinkTop')"
+check_eq "  表示も変わらない ([[/名前]] は 名前 と出る)" "yes" \
+         "$(contains "$HTML" '>WikiLinkTop</a>')"
+check_eq "  ./ を足したものは子" "$WT/WikiLinkBoth" "$(link_target "$HTML" '両方')"
+echo
+
+echo "15. PHP の警告が出ていないこと"
 log_new=$(sudo tail -n +"$((log_before + 1))" "$PHP_ERROR_LOG" 2>/dev/null | grep -F "$SITE" || true)
 check_eq "この検証サイトの警告が増えていない" "" "$log_new"
 echo
