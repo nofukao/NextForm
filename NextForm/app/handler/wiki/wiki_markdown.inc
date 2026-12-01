@@ -1367,19 +1367,30 @@ function wiki_markdown_link_image(&$state, &$context, $tokens, $destination, $lo
     return '[' . $image . '](' . $destination . ')';
 }
 
-/* ページへのリンク。[[行き先|表示名]] は wiki と同じ行き先の規則なので、並べ替えるだけ */
+/*
+ * ページへのリンク。[[行き先|表示名]] に並べ替える。行き先の名前だけは、wiki では
+ * トップ階層、Markdown (0.25.0 から) では子なので / を付ける ([表示名](行き先) と同じ
+ * wiki_markdown_page_path())。表示名を書かない [[/名前]] は「名前」と表示されるので、
+ * 見た目は wiki の [[名前]] と同じになる。#見出し だけのものと、. と .. (どちらの
+ * 規則でも自分と親) には付けない。
+ */
 function wiki_markdown_page_link($locate, $name) {
     $locate = trim($locate);
     $name = trim($name);
+    $path = $locate;
+    $position = strpos($locate, '#');
+    $page_path = ($position === false) ? $locate : substr($locate, 0, $position);
+    if(!in_array(trim($page_path), array('', '.', '..'), true))
+	$path = wiki_markdown_page_path($page_path) . substr($locate, strlen($page_path));
     if($name === '' || $name === $locate)
-	return '[[' . $locate . ']]';
+	return '[[' . $path . ']]';
     /*
      * 表示名に [ ] < > があると [[..|..]] の形では読めない (中に [ ] を許さない) ので、
      * [表示名](行き先) で書く。行き先は Markdown のリンクの規則に直す。
      */
     if(preg_match('/[\[\]<>]/u', $name))
 	return '[' . wiki_markdown_escape($name) . '](' . wiki_markdown_link_destination($locate) . ')';
-    return '[[' . $locate . '|' . str_replace('|', '｜', $name) . ']]';
+    return '[[' . $path . '|' . str_replace('|', '｜', $name) . ']]';
 }
 
 /* wiki のページの指定 (ページ#見出し) を、Markdown の [..](行き先) の行き先にする */

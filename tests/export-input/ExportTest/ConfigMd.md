@@ -2,4 +2,4 @@
 
 | ページ | ファイル名 |
 |---|---|
-| [[ExportTest/Markdown]] | by-md-config.html |
+| [[/ExportTest/Markdown]] | by-md-config.html |

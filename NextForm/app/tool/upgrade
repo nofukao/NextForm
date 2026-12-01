@@ -820,6 +820,24 @@ if($up_old_version === null || version_compare($up_old_version, '0.22.0', '<')) 
     upgrade_out("    タイトルを書いてあるのに目次が出る日のページは、1 度保存し直すとタイトルが出ます");
 }
 
+/*
+ * 0.25.0 で Markdown の [[名前]] の行き先を、[説明](行き先) と同じ規則 (名前だけは
+ * そのページの子) に変えた。Wiki 記法は変わらない (docs/development/design-markdown-wikilink-path.md)。
+ * 直すのは利用者なので、ページには触らず調べ方を知らせるだけにする。
+ * Markdown のページが無い ToraToraWiki からは知らせない。
+ * docs/upgrade-guide.md の「Markdown の [[名前]] の行き先を確かめる」と 1 対 1。
+ * 版数は、この変更を載せて配る版に合わせること。
+ */
+if($up_old_version !== null && version_compare($up_old_version, '0.25.0', '<')) {
+    upgrade_out("");
+    upgrade_out("  Markdown の [[名前]] の行き先を確かめてください (0.25.0):");
+    upgrade_out("    Markdown のページの名前だけの [[名前]] は、そのページの子を指します (これまではトップ階層)");
+    upgrade_out("    これまでどおりトップ階層を指すには [[/名前]] と書きます (表示は「名前」のまま)");
+    upgrade_out("    直す必要のあるものは次で一覧できます (ページは書き換えません):");
+    upgrade_out("      php %s/app/tool/markdown_wikilink_check %s --user 管理者名", $up_site, $up_index_real);
+    upgrade_out("    書き出し (エクスポート) を使っているなら、直したあとで書き出しを強制でやり直してください");
+}
+
 if($up_backup_path !== null) {
     upgrade_out("");
     upgrade_out("  問題があれば戻せます:");

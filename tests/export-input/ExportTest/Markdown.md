@@ -11,7 +11,7 @@ title: Markdown の書き出し
 
 | 列 | リンク |
 |---|---|
-| 表 | [[ExportTest/Wiki|wiki のページ]] |
+| 表 | [[/ExportTest/Wiki|wiki のページ]] |
 
 [子のページ](./Child)、[添付へのリンク](./figure.png)、[見出し 2 へ](#見出し-2)
 

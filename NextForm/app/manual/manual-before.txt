@@ -110,6 +110,19 @@ Here are some more examples.
 |./Pizza                   |Cooking/Italian/Pizza|
 |../Japanese               |Cooking/Japanese     |
 
+Where a bare name (with neither ''./'' nor ''../'') points depends on the notation.
+Wiki notation reads a bare name ''from the top'' (as the upstream ToraToraWiki does).
+Markdown notation reads it the way directories are read, so a bare name is ''a child of the current page''.
+To write a name from the top, put ""/"" in front of it in either notation.
+
+|written in Cooking/Italian|Wiki notation &[&[..&]&]|Markdown notation &[&[..&]&] and &[..&](..)|h
+|Pizza                     |Pizza                   |Cooking/Italian/Pizza                      |
+|./Pizza                   |Cooking/Italian/Pizza   |Cooking/Italian/Pizza                      |
+|../Japanese               |Cooking/Japanese        |Cooking/Japanese                           |
+|/Japanese                 |Japanese                |Japanese                                   |
+
+In a page of type Markdown, writing just ""[[Pizza]]"" makes a link to the child page, which can be created by clicking it if it does not exist yet.
+
 *Special pages
 
 **The top page
@@ -227,6 +240,19 @@ NextFormを使ったサイトは複数のページによって構成されます
 |..                        |料理                |
 |./ピザ                    |料理/イタリアン/ピザ|
 |../和食                   |料理/和食           |
+
+''./'' も ''../'' も付けずに名前だけを書いたときの行き先は，記法で違います．
+Wiki記法は名前だけを''トップの階層から''読みます(上流のToraToraWikiと同じです)．
+Markdown記法はファイルを置くディレクトリと同じ読み方で，名前だけは''そのページの子''です．
+トップの階層から書くときは，どちらの記法でも先頭に ""/"" を付けます．
+
+|料理/イタリアン 内での表記|Wiki記法 &[&[..&]&]|Markdown記法 &[&[..&]&] と &[..&](..)|h
+|ピザ                      |ピザ                |料理/イタリアン/ピザ               |
+|./ピザ                    |料理/イタリアン/ピザ|料理/イタリアン/ピザ               |
+|../和食                   |料理/和食           |料理/和食                          |
+|/和食                     |和食                |和食                               |
+
+Markdown記法のページでは ""[[ピザ]]"" と書くだけで子ページへのリンクになり，まだ無ければ押して作れます．
 
 *特別なページ
 
@@ -682,6 +708,7 @@ index.phpで定義した項目は，画面で変えても効きません．
 |wiki_syntax_survey|種別wikiのページで使われている記法を数えます|
 |markdown_link_check|0.13.0で行き先が変わったMarkdownのリンクを出します|
 |markdown_change_check|0.14.0で見え方が変わったMarkdownの書き方を出します|
+|markdown_wikilink_check|0.25.0で行き先が変わったMarkdownの &[&[ページ名&]&] を出します|
 |import_pukiwiki|PukiWikiの取り込みをコマンドで行います|
 |page|ページを一覧し，読み，書きます(AIに書かせる手順は[[AI向けのページ:../../AI]])|
 使い方は，それぞれのファイルの先頭に書いてあります．
@@ -1270,6 +1297,7 @@ Those who can log in to the server can use the tools in app/tool/. Run each of t
 |wiki_syntax_survey|counts the notations used in pages of type wiki|
 |markdown_link_check|lists Markdown links whose destinations changed in 0.13.0|
 |markdown_change_check|lists Markdown writings that look different from 0.14.0 on|
+|markdown_wikilink_check|lists &[&[page name&]&] in Markdown whose destinations changed in 0.25.0|
 |import_pukiwiki|imports PukiWiki from the command line|
 |page|lists, reads and writes pages (the steps for having an AI write them are on [[the page for AI:../../AI]])|
 How to use each of them is written at the top of its file.
@@ -1853,13 +1881,23 @@ Mermaidに安全上の問題が見つかり，直したNextFormの版が出る�
 &[&[ と &]&] で囲むと，このサイトの中のページへのリンクになります．
 
 |書き方|意味|h
-|""[[ページ名]]""|そのページへのリンク|
+|""[[ページ名]]""|そのページの子ページへのリンク|
 |&[&[ページ名&|表示名&]&]|表示名を変えたリンク|
-|""[[../隣のページ]]""|相対指定([[相対ページ名:../..#相対ページ名]]と同じ解決)|
+|""[[./ページ名]]""|子ページへのリンク(""[[ページ名]]"" と同じ)|
+|""[[../隣のページ]]""|隣(兄弟)のページへのリンク|
+|""[[/ページ名]]""|トップの階層から書いたページへのリンク|
 |""[[ページ名#見出し]]""|そのページの見出しへのリンク|
 
 Wiki記法と違い，&[&[ &]&] の中は''対象が先，表示名が後''です．
 ObsidianやMediaWikiと同じ並びに合わせてあります．
+
+行き先の決め方は ""[表示名](行き先)"" や画像と同じで，名前だけを書くと''そのページの子''を指します．
+例えば ""[[subpage01]]"" と書けば子ページへのリンクになり，まだ無ければ押して作れます．
+Wiki記法の &[&[ページ名&]&] はトップの階層から読むので，ここが違います([[相対ページ名:../..#相対ページ名]])．
+0.24.0までは，Markdown記法の中の &[&[ページ名&]&] もWiki記法と同じくトップの階層から読んでいました．
+
+表示名を書かないときは，書いた文字から先頭の ""/"" か ""./"" を1つ外して表示します．
+""[[/料理]]"" は''料理''と表示されます．""../"" は外しません．
 
 存在しないページへのリンクは，Wiki記法と同じく色を変えて示されます．
 見出しの位置の決め方は種別をまたいで同じなので，
@@ -1900,7 +1938,7 @@ URLをそのまま書いても[[リンクになります:../Extra#自動リン�
 
 名前だけを書いたときの行き先は，Wiki記法の &[&[ページ名&]&] (トップ階層から)と違います
 ([[Wiki記法とMarkdown記法の対応:../../Comparison]])．
-Markdown記法の中に書いた &[&[ページ名&]&] は，Wiki記法と同じです．
+Markdown記法の中に書いた &[&[ページ名&]&] も，この表と同じ決め方です．
 まだ無いファイルを指した場合は，作りに行けるようリンクになります．
 
 URLを書けば外部の画像もそのまま表示します．
@@ -2506,12 +2544,22 @@ Links to dangerous URLs such as ""javascript:"" are never created, whatever the 
 Surrounding a name with &[&[ and &]&] makes a link to a page inside this site.
 
 |notation|meaning|h
-|""[[page name]]""|a link to that page|
+|""[[page name]]""|a link to that child page|
 |&[&[page name&|display name&]&]|a link with a different display name|
-|""[[../the next page]]""|a relative name (resolved as [[relative page names:../..#Relative page names]] are)|
+|""[[./page name]]""|a link to a child page (the same as ""[[page name]]"")|
+|""[[../the next page]]""|a link to the next (sibling) page|
+|""[[/page name]]""|a link to a page named from the top|
 |""[[page name#heading]]""|a link to a heading in that page|
 
 Unlike Wiki notation, what comes first inside &[&[ &]&] is ''the target, and the display name comes second''. This matches the order used by Obsidian and MediaWiki.
+
+Where it points is decided as for ""[display name](destination)"" and images: a bare name points at ''a child of the current page''.
+For example, writing ""[[subpage01]]"" makes a link to the child page, which can be created by clicking it if it does not exist yet.
+&[&[page name&]&] in Wiki notation reads the name from the top, so this is where they differ ([[relative page names:../..#Relative page names]]).
+Up to 0.24.0, &[&[page name&]&] in Markdown notation was also read from the top, as in Wiki notation.
+
+Without a display name, the written text is shown with one leading ""/"" or ""./"" removed.
+""[[/Cooking]]"" is shown as ''Cooking''. ""../"" is not removed.
 
 A link to a page that does not exist is shown in a different colour,
 just as in Wiki notation.
@@ -2556,7 +2604,7 @@ Reading a page as a folder, it works as follows.
 
 Where a bare name points differs from &[&[page name&]&] in Wiki notation, which is
 a name from the top ([[Wiki notation and Markdown notation:../../Comparison]]).
-&[&[page name&]&] written in Markdown notation is the same as in Wiki notation.
+&[&[page name&]&] written in Markdown notation is decided as in this table too.
 Pointing at a file that does not exist yet makes a link, so that it can be created.
 
 Writing a URL shows an external image as it is.
@@ -2768,7 +2816,7 @@ Wiki記法は表示名が先，Markdown記法は対象が先になります．
 |コードのハイライト|行頭スペースのあとに (code)|""$bq$$bq$$bq$php""|Wiki記法は色分けまで行われます．Markdown記法は言語名が記録されるだけで，色分けはされません|
 |チェックボックス|なし|""- [ ] 項目""|Markdown記法だけの機能です|
 |脚注|なし|""本文[^1]"" と ""[^1]: 中身""|同上|
-|名前だけを書いたリンクの行き先|&[&[ページ名&]&] はトップ階層から|""[表示名](ページ名)"" はそのページの子(添付)|Markdown記法はWebのリンクと同じく，ページをフォルダーと見ます．トップ階層からは ""[表示名](/ページ名)"" と書きます．Markdown記法の中に書いた &[&[ページ名&]&] はWiki記法と同じです|
+|名前だけを書いたリンクの行き先|&[&[ページ名&]&] はトップ階層から|""[[ページ名]]"" も ""[表示名](ページ名)"" もそのページの子(添付)|Markdown記法はWebのリンクと同じく，ページをフォルダーと見ます．トップ階層からは ""[[/ページ名]]"" ""[表示名](/ページ名)"" と書きます．0.24.0までは，Markdown記法の中の &[&[ページ名&]&] はWiki記法と同じでした|
 
 見出しへのリンク &[&[ページ名#見出し&]&] は，種別をまたいで同じ場所に届きます．
 
@@ -2871,7 +2919,7 @@ Wiki notation puts the display name first, Markdown notation puts the target fir
 |highlighting code|(code) after the leading space|""$bq$$bq$$bq$php""|Wiki notation colours the code. Markdown notation only records the language name; it is not coloured|
 |checkbox|none|""- [ ] item""|Only Markdown notation has this|
 |footnote|none|""text[^1]"" and ""[^1]: the note""|as above|
-|where a link with a bare name points|&[&[page name&]&] is a name from the top|""[display name](page name)"" is a child (attachment) of the current page|Markdown notation reads a page as a folder, as links on the web do. From the top, write ""[display name](/page name)"". &[&[page name&]&] written in Markdown notation is the same as in Wiki notation|
+|where a link with a bare name points|&[&[page name&]&] is a name from the top|""[[page name]]"" and ""[display name](page name)"" are a child (attachment) of the current page|Markdown notation reads a page as a folder, as links on the web do. From the top, write ""[[/page name]]"" or ""[display name](/page name)"". Up to 0.24.0, &[&[page name&]&] written in Markdown notation was the same as in Wiki notation|
 
 A link to a heading, &[&[page name#heading&]&], reaches the same place
 whatever the type of the page.
@@ -3919,7 +3967,8 @@ NextFormにはNextFormで作成したページをhtmlファイル,画像ファ�
 のように書きます．ヘッダ行(上記の例では1行目)は無視されますので省略しても，お好みのヘッダにしても構いません．
 
 設定表は[[Markdown記法の表:../Markdown/Extra#表]]で書いても構いません．
-そのときは1列目のページへのリンクを ""[[ページ名]]"" で書きます．
+そのときはページへのリンク(1列目と，下のテンプレートの3列目)を ""[[/ページ名]]"" のように
+トップの階層から書きます(Markdown記法の ""[[ページ名]]"" は設定表のページの子を指します)．
 
 設定表を書いたら，表でリンクにしたページを作成しておいてください．
 htmlファイルにしたいページは種別wikiか種別Markdownのページで，その他のページは種別textか種別fileのページで作成するのがおすすめです．
@@ -4171,7 +4220,8 @@ The header row (the first row above) is ignored, so you may leave it out or make
 whatever you like.
 
 The setup table may also be written as a [[table in Markdown notation:../Markdown/Extra#Tables]].
-Write the links to the pages in its first column as ""[[page name]]"".
+Write the links to the pages (the first column, and the third column for templates below) from the top,
+as in ""[[/page name]]"" (in Markdown notation, ""[[page name]]"" points at a child of the page with the setup table).
 
 Once the setup table is written, create the pages you made into links in the table.
 We recommend making the pages you want as HTML files pages of type wiki or type

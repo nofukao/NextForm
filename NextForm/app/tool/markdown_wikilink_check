@@ -1,0 +1,345 @@
+<?php
+/*
+ * Markdown の [[..]] のうち、0.25.0 で行き先が変わって直す必要のあるものを出す。
+ *
+ *   php NextForm/app/tool/markdown_wikilink_check /path/to/wiki/index.php [オプション]
+ *
+ *     --base <ページ名>  そのページ以下だけを調べる (既定はサイト全体)
+ *     --list <件数>      見つけたものを分類ごとに何件まで出すか (既定 20、0 で全件)
+ *     --quiet            問題が無ければ何も表示しない
+ *     --user <名前>      本文を読むのに使う管理者ユーザー名
+ *
+ * **読み取り専用**。ページ・添付・設定は書き換えない。
+ * **0.25.0 に上げたあとのサイトで走らせる。** この道具は、置いた版の NextForm の
+ * コードでサイトを読む。版の違うサイトに向けると、マニュアルのキャッシュなどを
+ * その版のもので作り直し、サイトの storage/ に書き込む。
+ *
+ * 何が変わったか (docs/development/design-markdown-wikilink-path.md):
+ *
+ *   Markdown の [[..]] は、0.25.0 から [説明](行き先) と同じ規則 (unix型) で
+ *   行き先が決まる (handler/markdown/wikilink.inc)。Wiki 記法は変わらない。
+ *
+ *                 0.24.0 まで      0.25.0 から
+ *     名前        トップ階層       そのページの子
+ *     ./ ../ /    変わらない       変わらない
+ *
+ *   調べるのは種別 Markdown のページと、添付した Markdown (.md)。
+ *   .md の中では、.md を添付したページが起点になる。コードの中は調べない。
+ *
+ * 出すもの:
+ *
+ *   名前だけの [[..]] のうち、これまでの行き先 (トップ階層) が実在するものだけを出す。
+ *
+ *     a  子は無い → 無いページへのリンクになった
+ *     b  子もある → 別の実在するページを指すようになった
+ *
+ *   どちらも、[[ の直後 (空白があればその後ろ) に / を足すと、これまでの行き先に
+ *   戻る。表示名を書かない [[/名前]] は「名前」と表示されるので、見た目も変わらない。
+ *   b で子を指すつもりなら ./ を足す ([[./名前]]。行き先も表示も変わらず、ここに
+ *   出なくなる)。
+ *
+ *   これまでも無いページを指していたもの (もともとリンク切れ) は出さない。
+ *   押して作りに行く場所が変わるだけで、直す前と後で壊れ方は変わらない。
+ *   子だけがあるものも出さない (変わったことでつながった)。
+ *
+ *   次の印を付ける。
+ *     [サイドページ] [トップページ]  多くの画面・人の目に入る
+ *     [表の 1 列目] [表の 3 列目]    書き出しの設定表かもしれない。設定表は
+ *                                    この 2 つの列のリンクからページ名を読む
+ *                                    (export_read_export_configs())
+ *
+ *   テンプレートのページは、テンプレート自身を起点に調べる。テンプレートから
+ *   作ったページでは起点が違うので、分類が合わないことがある。
+ *
+ *   本文から来た文字の制御文字と表示の向きを変える文字は外して出す (端末を
+ *   操作する文字を、ページを書ける人が仕込めるため)。表の中で \| と書いたものは
+ *   | と出る (表がセルに分けるときに戻す)。
+ *
+ * 終了コード: 0 = 直すものが無い / 1 = 直すものがある / 2 = 使い方の誤り
+ */
+
+$argv = $_SERVER['argv'];
+
+function usage() {
+    fprintf(STDERR, "Usage: php markdown_wikilink_check <path/to/wiki/index.php>\n");
+    fprintf(STDERR, "                                   [--base <pagename>] [--list <n>] [--quiet]\n");
+    fprintf(STDERR, "                                   [--user <name>]\n");
+    exit(2);
+}
+
+if(count($argv) < 2)
+    usage();
+
+$index_path = $argv[1];
+$base_pagename = '';
+$list_max = 20;
+$is_quiet = false;
+$user = '';
+
+for($i = 2; $i < count($argv); $i++) {
+    switch($argv[$i]) {
+    case '--base':
+	if(!isset($argv[$i + 1]))
+	    usage();
+	$base_pagename = $argv[++$i];
+	break;
+    case '--list':
+	if(!isset($argv[$i + 1]))
+	    usage();
+	$list_max = (int)$argv[++$i];
+	break;
+    case '--quiet':
+	$is_quiet = true;
+	break;
+    case '--user':
+	if(!isset($argv[$i + 1]))
+	    usage();
+	$user = $argv[++$i];
+	break;
+    default:
+	usage();
+    }
+}
+
+require_once(dirname(dirname(__FILE__)) . '/tool/common');
+eval_index_php($index_path);
+define('APP_DIR_PATH', dirname(dirname(__FILE__)));
+require_once(APP_DIR_PATH . '/main.inc');
+
+/*
+ * 本文を読む。CLI にはセッションが無く auth_get_user() が false を返すため、
+ * 読み取りに権限が要るサイトでは弾かれる。markdown_link_check と同じ方法で
+ * 管理者を差し込む。
+ */
+if($user !== '')
+    $GLOBALS['AUTH_GET_USER_CACHE'] = array('name' => $user, 'method' => 'digest');
+head_tags_init();
+
+$converter = markdown_converter();
+if($converter === false) {
+    printf("Markdown のライブラリ (app/vendor) が見つからない。\n");
+    exit(2);
+}
+/* 描画はしない。木を作るだけなので、表示と同じ拡張で読む */
+$parser = new League\CommonMark\Parser\MarkdownParser($converter->getEnvironment());
+
+/*
+ * 本文から来た文字を端末に出せる形にする。制御文字と、表示の向きを変える文字
+ * (行の並びを入れ替えて見せられる) を外す
+ */
+function wikilink_check_printable($text) {
+    $result = preg_replace('/[\p{Cc}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text);
+    return is_null($result) ? preg_replace('/[\x00-\x1f\x7f]/', '', $text) : $result;
+}
+
+/*
+ * 1 つの [[..]] を調べる。直す必要があれば分類 (a/b) と、いまの行き先・
+ * これまでの行き先を返す。無ければ false。
+ * 行き先の取り出しは表示と同じ markdown_wikilink_split() で行う。
+ */
+function wikilink_check_target($raw, $base) {
+    global $MARKDOWN_CURRENT_PAGENAME;
+    $split = markdown_wikilink_split($raw);
+    $target = $split['target'];
+    /* [[#見出し]] はそのページ自身。変わらない */
+    if($target === '')
+	return false;
+
+    $MARKDOWN_CURRENT_PAGENAME = $base;
+    $now = markdown_resolve_pagename($target);
+    /* 0.24.0 までの読み方 (Wiki 記法と同じ) */
+    $old = page_path_to_pagename($target, $base);
+    /* ./ ../ / . .. で始まるものと、トップ階層に添付した .md の中は変わらない */
+    if($now === $old || !page_is_exists($old))
+	return false;
+    return array(page_is_exists($now) ? 'b' : 'a', $now, $old);
+}
+
+/* 囲み (:::details・:::example) の中にあるか */
+function wikilink_check_in_fence($node) {
+    for($parent = $node->parent(); !is_null($parent); $parent = $parent->parent()) {
+	if($parent instanceof MarkdownDetails || $parent instanceof MarkdownExample)
+	    return true;
+    }
+    return false;
+}
+
+/*
+ * [[..]] のある行。ふつうはそれを含むブロックの始まりの行。表の中は行ごとに出す
+ * (表の行は行番号を持たないので、表の終わりの行から数える。本体の行は 1 行に 1 つ)。
+ * $lines は本文を行に分けたもの (0 から)。
+ */
+function wikilink_check_line($node, $lines) {
+    $row = null;
+    for($parent = $node->parent(); !is_null($parent); $parent = $parent->parent()) {
+	if($parent instanceof League\CommonMark\Extension\Table\TableRow)
+	    $row = $parent;
+	if($parent instanceof League\CommonMark\Extension\Table\Table && !is_null($row)) {
+	    $rows = array();
+	    foreach($parent->children() as $section)
+		foreach($section->children() as $child)
+		    $rows[] = $child;
+	    $index = array_search($row, $rows, true);
+	    $end = $parent->getEndLine();
+	    if($index === false || is_null($end))
+		return (int)$parent->getStartLine();
+	    /*
+	     * 囲みの閉じの ::: が来ると、ライブラリは開いている表もその行で閉じる
+	     * (details.inc の markFenceClosed() の注釈と同じ)。表の終わりはその 1 つ前の行。
+	     * 囲みの中では ::: は囲みが先に取るので、表の行にはならない
+	     */
+	    if(isset($lines[$end - 1]) && preg_match('/^[ \t>]*:{3,}[ \t]*\r?$/', $lines[$end - 1]) &&
+	       wikilink_check_in_fence($parent))
+		$end--;
+	    $from_end = count($rows) - 1 - $index;
+	    /* 見出しの行と本体の行の間に区切りの行が 1 行ある */
+	    return $end - $from_end - ($index === 0 ? 1 : 0);
+	}
+	/* 表のセル・行・節は行番号を持たない (null) ので、ここで止まらない */
+	if($parent instanceof League\CommonMark\Node\Block\AbstractBlock &&
+	   !is_null($parent->getStartLine()))
+	    return $parent->getStartLine();
+    }
+    return 0;
+}
+
+/* 表の本体の何列目 (1 から) にあるか。表の本体の中でなければ 0 */
+function wikilink_check_column($node) {
+    for($parent = $node->parent(); !is_null($parent); $parent = $parent->parent()) {
+	if(!($parent instanceof League\CommonMark\Extension\Table\TableCell))
+	    continue;
+	$row = $parent->parent();
+	$section = is_null($row) ? null : $row->parent();
+	if(!($section instanceof League\CommonMark\Extension\Table\TableSection) || $section->isHead())
+	    return 0;
+	$column = 1;
+	for($sibling = $parent->previous(); !is_null($sibling); $sibling = $sibling->previous())
+	    $column++;
+	return $column;
+    }
+    return 0;
+}
+
+$found = array('a' => array(), 'b' => array());
+$markdown_page_num = 0;
+$markdown_file_num = 0;
+$link_num = 0;
+
+/* page_find() は子孫だけを返す。--base のページ自身も調べる */
+$pagenames = array();
+if($base_pagename !== '' && page_is_exists($base_pagename))
+    $pagenames[] = $base_pagename;
+foreach(page_find($base_pagename, array('is_pagename_only' => true)) as $listed)
+    $pagenames[] = $listed['name'];
+
+foreach($pagenames as $pagename) {
+    $page = page_read($pagename);
+    $type = isset($page['meta']['type']) ? $page['meta']['type'] : '';
+    if($type === 'markdown') {
+	$base = $pagename;
+	$markdown_page_num++;
+    } else if($type === 'file' && file_is_markdown($page)) {
+	/* 添付した .md は、それを添付したページが起点 (file_markdown_view と同じ) */
+	$base = page_path_to_pagename('..', $pagename, false);
+	$markdown_file_num++;
+    } else
+	continue;
+
+    $contents = page_get_contents($page);
+    if(!is_string($contents) || $contents === '')
+	continue;
+    /* UTF-8 でない .md は表示されないので、リンクも無い */
+    if(function_exists('mb_check_encoding') && !mb_check_encoding($contents, 'UTF-8'))
+	continue;
+    /* 末尾に改行が無いとフロントマターとして読まれない (markdown_render_html() と同じ) */
+    if(substr($contents, -1) !== "\n")
+	$contents .= "\n";
+
+    $marks = '';
+    if($pagename === SIDE_PAGENAME)
+	$marks .= ' [サイドページ]';
+    if($pagename === DEFAULT_PAGENAME)
+	$marks .= ' [トップページ]';
+
+    $lines = explode("\n", $contents);
+
+    $walker = $parser->parse($contents)->walker();
+    while($event = $walker->next()) {
+	$node = $event->getNode();
+	if(!$event->isEntering() || !($node instanceof MarkdownWikiLink))
+	    continue;
+	$link_num++;
+	$raw = $node->getTarget();
+	$result = wikilink_check_target($raw, $base);
+	if($result === false)
+	    continue;
+	list($class, $now, $old) = $result;
+	/* [[ の直後 (空白があればその後ろ) に / を足す。[[/ 名前]] は「 名前」という別のページ */
+	preg_match('/^\s*/', $raw, $matches);
+	$fixed = $matches[0] . '/' . substr($raw, strlen($matches[0]));
+	$column = wikilink_check_column($node);
+	$found[$class][] = wikilink_check_printable(
+	    sprintf('%s %d 行目: [[%s]] → %s (これまで %s)  直した書き方: [[%s]]%s%s',
+		    $pagename, wikilink_check_line($node, $lines), $raw, $now, $old, $fixed, $marks,
+		    ($column === 1 || $column === 3) ? sprintf(' [表の %d 列目]', $column) : ''));
+    }
+}
+
+$out = array();
+function report($format) {
+    global $out;
+    $args = array_slice(func_get_args(), 1);
+    $out[] = vsprintf($format, $args);
+}
+
+/* $lines が空でなければ、見出しと説明を出したうえで並べる */
+function report_links($title, $notes, $lines, $list_max) {
+    if(empty($lines))
+	return;
+    report('[要確認] ' . $title, count($lines));
+    foreach($notes as $note)
+	report('       %s', $note);
+    foreach($lines as $n => $line) {
+	if($list_max !== 0 && $n >= $list_max) {
+	    report("\t... 他 %d 件", count($lines) - $n);
+	    break;
+	}
+	report("\t%s", $line);
+    }
+    report('');
+}
+
+report('Markdown の [[..]] の行き先の検査: %s', $index_path);
+report('');
+report('Markdown のページ : %d 件', $markdown_page_num);
+report('添付した Markdown : %d 件', $markdown_file_num);
+report('[[..]]            : %d 本', $link_num);
+report('');
+
+report_links('名前だけの [[..]] で、行き先が無いページになるものが %d 本ある。',
+	     array('Markdown の [[名前]] は、0.25.0 からそのページの子を指す (これまではトップ階層)。',
+		   'これまでどおりトップ階層のページを指すには、[[ の直後に / を足す。',
+		   '例: [[ページ名]] → [[/ページ名]] (表示は「ページ名」のまま)'),
+	     $found['a'], $list_max);
+report_links('名前だけの [[..]] で、別の実在するページを指すものが %d 本ある。',
+	     array('子にも、トップ階層にも同じ名前のページがある。0.25.0 からは子を指す。',
+		   'これまでどおりトップ階層を指すなら、[[ の直後に / を足す ([[/名前]])。',
+		   '子を指すつもりなら ./ を足す ([[./名前]])。行き先も表示も変わらず、ここに出なくなる。'),
+	     $found['b'], $list_max);
+
+$found_num = count($found['a']) + count($found['b']);
+if($found_num === 0)
+    report('=> 問題なし。行き先が変わって直す必要のある [[..]] は無い。');
+else {
+    report('印: [サイドページ] [トップページ] は、多くの画面や人の目に入るページ。');
+    report('    [表の 1 列目] [表の 3 列目] は、書き出しの設定表かもしれない。設定表なら、直さないと');
+    report('    書き出すページやひな形が変わる (無いページになると書き出しが止まる)。');
+    report('=> %d 本の [[..]] を確かめること。', $found_num);
+}
+
+if(!$is_quiet || $found_num !== 0) {
+    foreach($out as $line)
+	printf("%s\n", $line);
+}
+exit($found_num === 0 ? 0 : 1);
+?>
