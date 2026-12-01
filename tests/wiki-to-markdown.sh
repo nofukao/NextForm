@@ -371,7 +371,40 @@ check_eq "見出しの中の改行を \\ にしない" "no" "$(has '見出しの
 check_eq "折りたたみの見出しの実体参照は文字にする" "yes" "$(has 'リンク と © の見出し')"
 echo
 
-echo "12. PHP の警告が出ていないこと"
+echo "12. ページへのリンクが、変換したあとも同じページを指すこと"
+# 名前だけの [[..]] は、Wiki 記法ではトップ階層、Markdown (0.25.0 から) では子なので、
+# 変換で / を付ける。PagePath.wiki から、#見出し だけのもの 2 つを除いて使う。
+# この 2 つは Wiki 記法での行き先が今のところおかしい ([[#見出し]] はサイトのトップ
+# ページ、&link([[#見出し]]) は「#見出し」という名前のページを指す)。変換したあとは、
+# どちらもそのページの見出しを指す
+S=WikiMdTest/SamePath
+sed -e 's/、ページの中の見出し \[\[#作り方\]\]//' -e 's/ と &link(\[\[#作り方\]\]){関数の見出し}//' \
+    "${FIXTURES}/input/PagePath.wiki" > "$WORK/SamePath.wiki"
+sudo install -o "$SITE_OWNER" -m 644 "$WORK/SamePath.wiki" "${FIX}/SamePath.wiki"
+helper write-wiki "$S" "${FIX}/SamePath.wiki" > /dev/null
+# そのページの本文にあるリンクの行き先 (ページ名#見出しの id)。本文の順に 1 行に 1 つ
+page_link_targets() {
+    curl -sk "${WIKI_MD_TEST_URL}/?$1" | python3 -c '
+import re, sys
+html = sys.stdin.read()
+start = html.find("<section data-pagename=\"%s\"" % sys.argv[1])
+end = html.find("<section data-pagename=", start + 1)
+body = html[start:end if end >= 0 else len(html)] if start >= 0 else ""
+for a in re.findall(r"<a [^>]*data-link-pagename=\"[^\"]*\"[^>]*>", body):
+    name = re.search(r"data-link-pagename=\"([^\"]*)\"", a).group(1)
+    section = re.search(r"data-link-section=\"([^\"]*)\"", a)
+    print(name + ("#" + section.group(1) if section else ""))
+' "$1"
+}
+before_links="$(page_link_targets "$S")"
+open_confirm "$S" > /dev/null
+convert_page "$S" "$(confirm_ticket)" > /dev/null
+check_eq "変換した" "markdown" "$(value_of "$(helper meta "$S" type)" meta)"
+check_eq "  (前提) 変換前のリンクが取れている" "10" "$(printf '%s\n' "$before_links" | grep -c .)"
+check_eq "リンクの行き先 (見出しも) が変換の前と同じ" "$before_links" "$(page_link_targets "$S")"
+echo
+
+echo "13. PHP の警告が出ていないこと"
 log_new=$(sudo tail -n +"$((log_before + 1))" "$PHP_ERROR_LOG" 2>/dev/null \
               | grep -F "$WIKI_MD_TEST_SITE" || true)
 check_eq "検証サイトの警告が増えていない" "" "$log_new"
