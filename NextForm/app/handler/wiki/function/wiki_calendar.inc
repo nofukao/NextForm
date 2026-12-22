@@ -1029,8 +1029,16 @@ function wiki_operator_calendar_get_google_calender($id, $start, $end) {
 見出しの無いページは書き出しの文字が，文字も無いページはページ名がリンクになります．
 マスに出すタイトルは，ページを保存したときに記録したものです．タイトルを記録しない古い版で保存したきりのページは，
 本文にタイトルを書いてあっても目次が出ます．1度保存し直すとタイトルが出ます．
-狭い画面とサイドバーでは，ページのある日のマスの中身は隠れていて(狭い画面では「...」が，サイドバーでは日付の下線が出ます)，
-マスを押すと中身が出ます．
+サイドバーと，狭い画面の""show=toc""のカレンダーでは，ページのある日のマスの中身は隠れていて
+(サイドバーでは日付の下線が，狭い画面では「...」が出ます)，マスを押すと中身が出ます．
+*狭い画面の一覧
+スマートフォンなどの狭い画面では，表の代わりに縦の一覧になります(""show=toc""のカレンダーは表のままです)．
+-ページのある日，今日，イベントのある日だけを出します．ほかの日のページは，広い画面のカレンダーから作れます．
+-新しい日が上です．「古い順」を押すと逆になり，「戻す」で元に戻ります．いつも古い順で開きたいときは，
+URLの最後に ""&&calendar_order=asc"" を付けたものをリンクやブックマークにします．
+-タイトルは3行までです．長いタイトルは短いタイトルを書くと収まります．
+-タイトルの無いページは，見出しをつないだものがそのページへのリンクになります．
+-週の表示では，一覧の上と下の端のボタンで範囲を広げます．空いた週は行が増えず，上に書いてある範囲だけが変わります．
 
 *同じ日のページ
 同じ日に2つ以上のページを作れます．ページ名は ''年-月-日''(1つ目)，''年-月-日_2''，''年-月-日_3''… です
@@ -1166,8 +1174,17 @@ The titles and the headings of a summary in a box are links to the page.
 For a page without headings the first words are the link, and for a page with no words, its page name.
 The title in a box is the one recorded when the page was saved. A page last saved by an old version that did
 not record titles shows its summary even when its text has a title; saving it once again shows the title.
-On a narrow screen and in the side bar, what is inside a box of a day with pages is hidden (a narrow screen
-shows "...", and the side bar underlines the date), and tapping the box shows it.
+In the side bar, and with ""show=toc"" on a narrow screen, what is inside a box of a day with pages is
+hidden (the side bar underlines the date, and a narrow screen shows "..."), and tapping the box shows it.
+*The list on a narrow screen
+On a narrow screen, such as a smartphone, a list is shown in place of the table (a calendar with ""show=toc"" stays a table).
+-Only days with pages, today, and days with events are shown. Pages for other days can be made from the calendar on a wide screen.
+-The newest day is at the top. "Oldest first" turns the order around, and "Back" puts it back. To always open it with the
+oldest day at the top, use the URL with ""&&calendar_order=asc"" added to the end as a link or a bookmark.
+-A title is shown in up to three lines. Writing a short title makes a long one fit.
+-For a page without a title, its headings joined together are the link to the page.
+-When showing weeks, the buttons at the top and the bottom of the list widen the range. For empty weeks no rows are
+added, and only the range written at the top changes.
 
 *Pages of the same day
 A day can have two or more pages. They are named ''year-month-day'' (the first),
