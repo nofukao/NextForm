@@ -256,6 +256,9 @@ $LANGUAGE['ja'] = array(
     'Rname $pagename1$ to $pagename2$.' => '$pagename1$ から $pagename2$ にリネームしました．', 
     'Rname $pagename1$ to $pagename2$ failed.' => '$pagename1$ から $pagename2$ へのリネームに失敗しました．',
     'Rename aborted.' => 'リネームを中止しました．',
+    'The extension has changed from $old$ to $new$, but the contents of the file and its type$type$ are the same as before. To make it another format, attach the converted file. If only the recorded type is wrong, correct it with "Change Content-type" on the edit screen.' =>
+    '拡張子が $old$ から $new$ に変わりましたが，ファイルの中身と種類$type$は元のままです．別の形式にするには，変換したファイルを添付し直してください．種類の記録だけが違うときは，編集画面の「Content-typeを変更」で直せます．',
+    '(none)' => '(なし)',
 
     'Attach files in $pagename$' => '$pagename$ にファイルを添付',
     'Uploaded files will be subpage of $pagename$.' =>
@@ -444,6 +447,10 @@ $LANGUAGE['ja'] = array(
     'Download' => 'ダウンロード',
     'Original file name' => 'アップロード時のファイル名',
     'File type' => 'ファイルの種類',
+    'Does not match the extension $extension$ (the contents are $format$)' => '拡張子 $extension$ と合っていません(中身は $format$)',
+    'There is no extension (the contents are $format$)' => '拡張子がありません(中身は $format$)',
+    'Differs from the extension when uploaded, $extension$' => 'アップロード時の拡張子 $extension$ と異なります',
+    'The extension does not match the contents' => '拡張子が中身と違います',
     'File size' => 'ファイルのサイズ',
     'byte(s)' => 'バイト',
     'Image width' => '画像の幅',

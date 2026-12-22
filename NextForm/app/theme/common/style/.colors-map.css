@@ -150,6 +150,17 @@ form .error {
     background-color: <?php trw_color(THEME_COLOR_ERROR); ?>;
 }
 
+/*
+ * 添付の拡張子が中身と違うときの印。エラーの色は明るい色調では薄い背景色で、
+ * 文字には読めないので、背景の明るさで濃い赤か明るい赤を選ぶ。
+ */
+<?php $background_rgb = color_html_to_rgb(strtolower(THEME_COLOR_BACKGROUND)); ?>
+small.extension_mismatch {
+    color: <?php trw_color($background_rgb !== false && $background_rgb['r'] * 0.299 + $background_rgb['g'] * 0.587 + $background_rgb['b'] * 0.114 < 128 ? '#ff8080' : '#c00000'); ?>;
+    font-size: 100%;
+    font-weight: bold;
+}
+
 /* notice color */
 ul.messages li.notice,
 nav.redirect {

@@ -113,6 +113,11 @@ function attach_append_download_columns($form, &$page) {
 	$size_cell = $cells->item($cells->length - 1);
 	$size_cell->textContent = number_format((int)$size_cell->textContent);
 
+	/* 拡張子が中身と違うものは、ダウンロードの前に気づけるよう名前の横に印を付ける */
+	$file_page = page_read($pagename);
+	if(file_extension_warning($file_page) !== '')
+	    file_append_extension_warning($cells->item(0), l('The extension does not match the contents'));
+
 	$td = dom_insert_child($tr, 'td');
 	$label = dom_append_child($td, 'label');
 	dom_append_child($label, 'input', '',
