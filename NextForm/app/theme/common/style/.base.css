@@ -489,9 +489,9 @@ article.side table.calendar td.exists dt.day {
 /*
  * wiki &calendar list
  *
- * 狭い画面では、show=title の表 (with_list) の代わりに、後ろに書き出してある一覧を見せる。
+ * 狭い画面では、表 (with_list) の代わりに、後ろに書き出してある一覧を見せる。
  * 一覧と順のボタンはふだん hidden 属性で隠れている。年月と ◀ ▶ は表の caption をそのまま使う。
- * サイドのカレンダーと show=toc には一覧が無く、上の規則のまま。印刷 (screen でない) は表のまま。
+ * サイドのカレンダーには一覧が無く、上の規則のまま。印刷 (screen でない) は表のまま。
  */
 @media screen and <?php echo(THEME_IS_DEVICE_SMALL); ?> {
     table.calendar.with_list > thead,

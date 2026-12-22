@@ -40,17 +40,11 @@ function inspect(frame, name, isNarrow, kind) {
     check(name + ' 表', shown($1('#title table.calendar tbody')) === !isNarrow, '見え方が逆');
     check(name + ' 年月の見出し', shown($1('#title table.calendar caption h1')), '見えない');
     check(name + ' 順のボタン', shown($1('#title .list_order a')) === isNarrow, '見え方が逆');
-    check(name + ' show=toc は表', shown($1('#toc table.calendar tbody')) && !$1('#toc .calendar_list'), '表でない');
+    check(name + ' show=toc も同じに切り替わる', shown($1('#toc .calendar_list')) === isNarrow &&
+	  shown($1('#toc table.calendar tbody')) === !isNarrow, '見え方が逆');
     check(name + ' サイドは広いときだけ、表のまま',
 	  shown($1('article.side table.calendar tbody')) === !isNarrow && !$1('article.side .calendar_list'), '違う');
 
-    /* 押したときの浮き出し。show=toc は狭いときに今までどおり浮いて出る */
-    if(isNarrow) {
-	var cell = $1('#toc td.exists');
-	cell.dispatchEvent(new win.MouseEvent('click', {bubbles: true}));
-	check(name + ' show=toc は押すと浮いて出る', shown(cell.querySelector('dd.popup')), '出ない');
-	cell.dispatchEvent(new win.MouseEvent('click', {bubbles: true}));
-    }
     if(!isNarrow)
 	return;
 

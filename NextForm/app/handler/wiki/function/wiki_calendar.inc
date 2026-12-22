@@ -169,21 +169,21 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
 	$week[$w] = $day;
     }
 
-    /* show=title では、表に出る日のページ (2 つ目からを含む) を先に 1 度だけ探す */
+    /*
+     * 狭い画面では、表の代わりに縦の一覧を見せる (docs/development/
+     * design-calendar-narrow-list.md)。どちらも書き出し、CSS が画面の幅で片方だけを見せる。
+     * サイドは狭い画面では丸ごと隠れるので、一覧を書き出さない。
+     * 一覧の中身は show=toc でも同じ (題名の一覧)。
+     */
+    $has_list = !(isset($context['page']['is_main']) && $context['page']['is_main'] === false);
+    $list_days = array();
+
+    /* 表 (show=title) と一覧に出る日のページ (2 つ目からを含む) を先に 1 度だけ探す */
     $day_pages = array();
     $day_numbers_max = array();
     $deleted_numbers_max = null;	/* 「＋」を出すときに初めて探す */
-    if($is_title_mode)
+    if($is_title_mode || $has_list)
 	wiki_operator_calendar_find_day_pages($basepagename, $weeks, $day_pages, $day_numbers_max);
-
-    /*
-     * 狭い画面では、show=title の表の代わりに縦の一覧を見せる (docs/development/
-     * design-calendar-narrow-list.md)。どちらも書き出し、CSS が画面の幅で片方だけを見せる。
-     * サイドは狭い画面では丸ごと隠れるので、一覧を書き出さない。
-     */
-    $has_list = $is_title_mode &&
-	!(isset($context['page']['is_main']) && $context['page']['is_main'] === false);
-    $list_days = array();
 
     $table = dom_append_child($dom, 'table', 'calendar');
     if($has_list)
@@ -227,8 +227,8 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
 	     * page_read() は読めないページで止まる (403 かログインの要求) ので、1 つ読めない
 	     * だけでカレンダーのあるページ全体が開けなくなっていた。
 	     */
+	    $pages_of_day = isset($day_pages[$day['name']]) ? $day_pages[$day['name']] : array();
 	    if($is_title_mode) {
-		$pages_of_day = isset($day_pages[$day['name']]) ? $day_pages[$day['name']] : array();
 		$is_day_page = !empty($pages_of_day);
 	    } else {
 		$is_day_page = page_is_exists($day['pagename']) &&
@@ -290,28 +290,8 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
 	    $dd = dom_append_child($dl, 'dd');
 	    if($is_day_page && $is_title_mode) {
 		wiki_operator_calendar_append_day_pages($dd, $td, $pages_of_day, $maxlength);
-		/*
-		 * 「＋」: 次の番号のページを作るリンク。書ける人にだけ出す。番号は、読めない
-		 * ページと消したページも含めたいちばん大きい番号の次 (消したページの名前を
-		 * 使い回すと、新しいページの履歴に消したページの古い版が出る)。消したページを
-		 * 探すのは、その日に書ける人に出すときだけ。静的な書き出しには出さない
-		 * (無いページへのリンクになる)。data-link-pagename も付けない (付けると
-		 * 書き出しが無いページを書き出そうとしてエラーになる)。
-		 */
-		if(empty($context['page']['is_export']) &&
-		   auth_has_permission($day['pagename'], 'write')) {
-		    if(is_null($deleted_numbers_max))
-			$deleted_numbers_max = wiki_operator_calendar_deleted_numbers_max($basepagename);
-		    $next = max(default_value($day_numbers_max[$day['name']], 1),
-				default_value($deleted_numbers_max[$day['name']], 0)) + 1;
-		    $next_pagename = $day['pagename'] . '_' . $next;
-		    if($next <= DATEPAGE_NUMBER_MAX && auth_has_permission($next_pagename, 'write')) {
-			$a = dom_append_link($dd, url_make($next_pagename), '＋', 'create');
-			dom_set_attribute($a, 'rel', 'nofollow');
-			dom_set_attribute($a, 'title', l('Add a page for this day'));
-			dom_set_attribute($a, 'aria-label', l('Add a page for this day'));
-		    }
-		}
+		wiki_operator_calendar_append_create($dd, $context['page'], $basepagename, $day,
+						     $day_numbers_max, $deleted_numbers_max);
 	    } else if($is_day_page) {
 		$page = page_read($day['pagename']);
 		if(!empty($page['meta']['ticket']))
@@ -322,10 +302,22 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
 	    } else {
 		dom_append_text($dd, '');
 	    }
-	    if($has_list && ($is_day_page || !empty($event_names) || $day['name'] == $now_date) &&
+	    if($has_list && (!empty($pages_of_day) || !empty($event_names) || $day['name'] == $now_date) &&
 	       ($calendar_mode != 'month' || $day['month'] == $base_month)) {
+		$list_dd = $dd;
+		if(!$is_title_mode) {
+		    /* マスは目次で、2 つ目からのページも無い。一覧の分を別に作る (表には付けない) */
+		    $list_dd = dom_create_child($dl, 'dd');
+		    if(!empty($pages_of_day)) {
+			wiki_operator_calendar_append_day_pages($list_dd, $td, $pages_of_day, $maxlength);
+			wiki_operator_calendar_append_create($list_dd, $context['page'], $basepagename, $day,
+							     $day_numbers_max, $deleted_numbers_max);
+			if(!$is_day_page)
+			    array_unshift($classes, 'exists');
+		    }
+		}
 		$list_days[] = array('day' => $day, 'dayofweek' => $d, 'classes' => $classes,
-				     'event_names' => $event_names, 'td' => $td, 'dd' => $dd);
+				     'event_names' => $event_names, 'td' => $td, 'dd' => $list_dd);
 	    }
 	    $preday = &$day;
 	}
@@ -485,7 +477,7 @@ function wiki_operator_calendar_append_more($list, &$page, $mark, $args, $is_lat
 
 /*
  * 狭い画面の一覧の中身。$list_days は見せる順の日 (マスを作ったときの値と要素)。
- * 題名と「＋」はマスに作ったものを写す。権限・maxlength=・番号が表と食い違わない。
+ * 題名と「＋」はマスに作ったもの (show=toc では一覧のために作ったもの) を写す。権限・maxlength=・番号が表と食い違わない。
  */
 function wiki_operator_calendar_append_list($list, $list_days, $is_weeks, $now_date) {
     global $WIKI_CALENDAR_WEEK_NAME;
@@ -687,7 +679,31 @@ function wiki_operator_calendar_append_day_pages($dd, $td, &$pages_of_day, $maxl
 }
 
 /*
- * タイトルの無いページの目次 (show=title のとき)。種別の summary を直に呼ぶ。handle() を
+ * 「＋」: 次の番号のページを作るリンク。書ける人にだけ出す。番号は、読めないページと消した
+ * ページも含めたいちばん大きい番号の次 (消したページの名前を使い回すと、新しいページの履歴に
+ * 消したページの古い版が出る)。消したページを探すのは、その日に書ける人に出すときだけ
+ * ($deleted_numbers_max は初めは null で、探した結果を覚える)。静的な書き出しには出さない
+ * (無いページへのリンクになる)。data-link-pagename も付けない (付けると書き出しが無いページを
+ * 書き出そうとしてエラーになる)。
+ */
+function wiki_operator_calendar_append_create($dd, &$page, $basepagename, $day, &$numbers_max, &$deleted_numbers_max) {
+    if(!empty($page['is_export']) || !auth_has_permission($day['pagename'], 'write'))
+	return;
+    if(is_null($deleted_numbers_max))
+	$deleted_numbers_max = wiki_operator_calendar_deleted_numbers_max($basepagename);
+    $next = max(default_value($numbers_max[$day['name']], 1),
+		default_value($deleted_numbers_max[$day['name']], 0)) + 1;
+    $next_pagename = $day['pagename'] . '_' . $next;
+    if($next > DATEPAGE_NUMBER_MAX || !auth_has_permission($next_pagename, 'write'))
+	return;
+    $a = dom_append_link($dd, url_make($next_pagename), '＋', 'create');
+    dom_set_attribute($a, 'rel', 'nofollow');
+    dom_set_attribute($a, 'title', l('Add a page for this day'));
+    dom_set_attribute($a, 'aria-label', l('Add a page for this day'));
+}
+
+/*
+ * タイトルの無いページの目次 (show=title と一覧)。種別の summary を直に呼ぶ。handle() を
  * 通すと、カレンダーを開いただけでそのページを「読んだ」ことになる (一覧の目次と同じ考え)。
  * 見出しはリンクにする (ツールの「目次」と同じ)。
  * 日付がリンクでないので、そのページへのリンク (data-link-pagename) が 1 本も無ければ
@@ -1029,10 +1045,9 @@ function wiki_operator_calendar_get_google_calender($id, $start, $end) {
 見出しの無いページは書き出しの文字が，文字も無いページはページ名がリンクになります．
 マスに出すタイトルは，ページを保存したときに記録したものです．タイトルを記録しない古い版で保存したきりのページは，
 本文にタイトルを書いてあっても目次が出ます．1度保存し直すとタイトルが出ます．
-サイドバーと，狭い画面の""show=toc""のカレンダーでは，ページのある日のマスの中身は隠れていて
-(サイドバーでは日付の下線が，狭い画面では「...」が出ます)，マスを押すと中身が出ます．
+サイドバーのカレンダーでは，ページのある日のマスの中身は隠れていて(日付に下線が出ます)，マスを押すと中身が出ます．
 *狭い画面の一覧
-スマートフォンなどの狭い画面では，表の代わりに縦の一覧になります(""show=toc""のカレンダーは表のままです)．
+スマートフォンなどの狭い画面では，表の代わりに縦の一覧になります．""show=toc""のカレンダーも，目次ではなくタイトルの一覧になります．
 -ページのある日，今日，イベントのある日だけを出します．ほかの日のページは，広い画面のカレンダーから作れます．
 -新しい日が上です．「古い順」を押すと逆になり，「戻す」で元に戻ります．いつも古い順で開きたいときは，
 URLの最後に ""&&calendar_order=asc"" を付けたものをリンクやブックマークにします．
@@ -1049,7 +1064,7 @@ URLの最後に ""&&calendar_order=asc"" を付けたものをリンクやブッ
 -ページの無い日は，日付を押すと1つ目のページを作れます．
 -ページのタイトル(や目次)の上でダブルクリックするとそのページを，日付や余白の上でダブルクリックすると1つ目のページを編集します．
 -2つ目からのページは1つ目の子ページではなく兄弟です．1つ目の名前を変えたり，消したり，クローンしたりしても，一緒には動きません．
--""show=toc""のときは，1つ目のページだけを出します．
+-""show=toc""のときは，1つ目のページだけを出します(狭い画面の一覧には，2つ目からも出ます)．
 
 *対象
 対象には祝祭日等のイベントの情報が書けます．
@@ -1174,10 +1189,9 @@ The titles and the headings of a summary in a box are links to the page.
 For a page without headings the first words are the link, and for a page with no words, its page name.
 The title in a box is the one recorded when the page was saved. A page last saved by an old version that did
 not record titles shows its summary even when its text has a title; saving it once again shows the title.
-In the side bar, and with ""show=toc"" on a narrow screen, what is inside a box of a day with pages is
-hidden (the side bar underlines the date, and a narrow screen shows "..."), and tapping the box shows it.
+In the side bar, what is inside a box of a day with pages is hidden (the date is underlined), and tapping the box shows it.
 *The list on a narrow screen
-On a narrow screen, such as a smartphone, a list is shown in place of the table (a calendar with ""show=toc"" stays a table).
+On a narrow screen, such as a smartphone, a list is shown in place of the table. A calendar with ""show=toc"" also becomes a list of titles, not of summaries.
 -Only days with pages, today, and days with events are shown. Pages for other days can be made from the calendar on a wide screen.
 -The newest day is at the top. "Oldest first" turns the order around, and "Back" puts it back. To always open it with the
 oldest day at the top, use the URL with ""&&calendar_order=asc"" added to the end as a link or a bookmark.
@@ -1195,7 +1209,7 @@ The number is the one after the largest number, deleted pages included.
 -For a day without pages, pressing the date makes the first page.
 -Double clicking on the title (or the summary) of a page edits that page, and double clicking on the date or a blank part edits the first page.
 -The second and later pages are not child pages of the first but its siblings. Renaming, deleting or cloning the first page does not move them with it.
--With ""show=toc"", only the first page is shown.
+-With ""show=toc"", only the first page is shown (the list on a narrow screen shows the others too).
 
 *Target
 Data about events such as public holidays can be written as the target.

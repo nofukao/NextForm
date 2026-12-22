@@ -27,7 +27,8 @@
 #   5. maxlength= (マスの文字数の上限)。ページごとに数え、見た目の 1 文字を 1 とする
 #   6. &datepages が _N のページも拾うこと
 #   7. 狭い画面の一覧 (design-calendar-narrow-list.md)。表の後ろに隠して書き出し、狭い画面でだけ
-#      CSS が見せる。出す日、順 (calendar_order)、週の範囲、権限、サイドと show=toc に出ないこと。
+#      CSS が見せる。出す日、順 (calendar_order)、週の範囲、権限、show=toc でも同じ一覧が出ること、
+#      サイドに出ないこと。
 #      見え方は tests/calendar-list.sh で見る
 #   8. PHP の警告が出ないこと
 #
@@ -630,12 +631,21 @@ check_eq "  本文に上限より広く書いてあれば、その値が上限" 
 check_eq "  月の表示には範囲もボタンも出さない" "no|no" \
          "$(contains "$(list_of "$PLAN")" '▲')|$(contains "$(list_of "$PLAN")" 'class="range"')"
 
+echo "  -- show=toc (マスは目次のまま、一覧は既定と同じ)"
+TOC="$(helper render "$P/Toc" 2026-08)"
+TOCG="$(main_html "$P/Toc&calendar=2026-08")"
+check_eq "一覧は既定の &calendar の一覧と 1 字も違わない (管理者・未ログインの人)" "yes|yes|yes" \
+         "$([[ -n "$(list_of "$TOC")" ]] && echo yes)|$([[ "$(list_of "$TOC")" == "$(list_of "$ADMIN")" ]] && echo yes)|$([[ "$(list_of "$TOCG")" == "$(list_of "$GUEST")" ]] && echo yes)"
+check_eq "  表に印が付き、順のボタンも 1 つ出る" "yes|1" \
+         "$(contains "$TOC" '<table class="calendar with_list nosort">')|$(printf '%s' "$TOC" | grep -o 'list_order' | wc -l)"
+check_eq "  1 つ目の無い日: 一覧には 2 つ目からが出て、表のマスは今までどおりページの無い日" "九番目|十番目の二|no" \
+         "$(titles_of "$(list_row_of "$(list_of "$TOC")" "$D/2026-08-04")")|$(contains "$(td_of "$TOC" "$D/2026-08-04")" 'exists')"
+check_eq "  maxlength= も既定の一覧と同じに切る" "yes|yes" \
+         "$([[ -n "$(list_of "$(main_html "$P/MaxToc&calendar=2026-08")")" ]] && echo yes)|$([[ "$(list_of "$(main_html "$P/MaxToc&calendar=2026-08")")" == "$(list_of "$(main_html "$P/Max7&calendar=2026-08")")" ]] && echo yes)"
+
 echo "  -- 一覧を出さない所"
-TOC="$(main_html "$P/Toc&calendar=2026-08")"
-check_eq "show=toc は一覧も順のボタンも無く、table の class も今のまま" "||yes" \
-         "$(list_of "$TOC")|$(printf '%s' "$TOC" | grep -o 'list_order')|$(contains "$TOC" '<table class="calendar nosort">')"
 SIDE="$(helper side "$P/Cal" 2026-08)"
-check_eq "サイドのカレンダーも同じ" "yes||" \
+check_eq "サイドには一覧も順のボタンも無く、table の class も今のまま" "yes||" \
          "$(contains "$SIDE" '<table class="calendar nosort">')|$(list_of "$SIDE")|$(printf '%s' "$SIDE" | grep -o 'list_order')"
 echo
 
