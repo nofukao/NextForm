@@ -256,6 +256,9 @@ $LANGUAGE['ja'] = array(
     'Rname $pagename1$ to $pagename2$.' => '$pagename1$ から $pagename2$ にリネームしました．', 
     'Rname $pagename1$ to $pagename2$ failed.' => '$pagename1$ から $pagename2$ へのリネームに失敗しました．',
     'Rename aborted.' => 'リネームを中止しました．',
+    'The extension has changed from $old$ to $new$, but the contents of the file and its type$type$ are the same as before. To make it another format, attach the converted file. If only the recorded type is wrong, correct it with "Change Content-type" on the edit screen.' =>
+    '拡張子が $old$ から $new$ に変わりましたが，ファイルの中身と種類$type$は元のままです．別の形式にするには，変換したファイルを添付し直してください．種類の記録だけが違うときは，編集画面の「Content-typeを変更」で直せます．',
+    '(none)' => '(なし)',
 
     'Attach files in $pagename$' => '$pagename$ にファイルを添付',
     'Uploaded files will be subpage of $pagename$.' =>
