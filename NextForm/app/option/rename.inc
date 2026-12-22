@@ -77,8 +77,8 @@ function rename_notice_extension(&$page, $newpagename) {
     if(page_get_type($page) !== 'file' ||
        page_is_exists($page['name']) || !page_is_exists($newpagename))
 	return;
-    $old = rename_get_extension($page['name']);
-    $new = rename_get_extension($newpagename);
+    $old = file_get_extension($page['name']);
+    $new = file_get_extension($newpagename);
     $content_type = default_value($page['meta']['Content-type'], '');
     if(!rename_is_extension_mismatch($page, $newpagename, $old, $new, $content_type))
 	return;
@@ -93,21 +93,19 @@ function rename_notice_extension(&$page, $newpagename) {
 
 /* 拡張子が変わり、新しい拡張子が中身に合うとは言えないか */
 function rename_is_extension_mismatch(&$page, $newpagename, $old, $new, $content_type) {
-    $format = rename_extension_format($new);
-    if($format === rename_extension_format($old))
+    $format = file_extension_format($new);
+    if($format === file_extension_format($old))
 	return false;
     if($new === '')
 	return true;
 
     /* 種類に合う拡張子 (image/jpeg の .jpg など) */
-    $parts = explode(';', strtolower($content_type));
-    $names = explode('/', trim($parts[0]));
-    if(count($names) == 2 && $format === rename_extension_format(preg_replace('/^x-/', '', $names[1])))
+    if($format === file_content_type_format($content_type))
 	return false;
 
     /* 添付したときの拡張子。画像の種類は中身から決まるので、画像は種類のほうだけを信じる */
-    if($names[0] !== 'image' &&
-       $format === rename_extension_format(rename_get_extension(default_value($page['meta']['original_filename'], ''))))
+    if(strpos(strtolower(trim($content_type)), 'image/') !== 0 &&
+       $format === file_extension_format(file_get_extension(default_value($page['meta']['original_filename'], ''))))
 	return false;
 
     /* 名前を変えるだけで Markdown として描画される */
@@ -117,20 +115,5 @@ function rename_is_extension_mismatch(&$page, $newpagename, $old, $new, $content
 	return !file_is_markdown($new_page);
     }
     return true;
-}
-
-/* 名前の最後の拡張子 (点は除く)。英字を含む英数字 8 文字まで。「v1.2」の 2 は拡張子とみなさない */
-function rename_get_extension($pagename) {
-    if(preg_match('/\.(?=[0-9]*[a-z])([a-z0-9]{1,8})$/i', page_get_simplename($pagename), $matches))
-	return $matches[1];
-    return '';
-}
-
-/* 書き方の違う同じ形式の拡張子を 1 つにそろえる。種類の「/」の後ろにも使う */
-function rename_extension_format($extension) {
-    $extension = strtolower($extension);
-    $same = array('jpg' => 'jpeg', 'jpe' => 'jpeg', 'pjpeg' => 'jpeg', 'htm' => 'html',
-		  'markdown' => 'md', 'tif' => 'tiff', 'plain' => 'txt');
-    return isset($same[$extension]) ? $same[$extension] : $extension;
 }
 ?>

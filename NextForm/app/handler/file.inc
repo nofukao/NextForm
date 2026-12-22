@@ -58,6 +58,63 @@ function file_append_meta_info($dom, $name, &$value, $unit = '', $f = '') {
     }
 }
 
+/* 名前の最後の拡張子 (点は除く)。英字を含む英数字 8 文字まで。「v1.2」の 2 は拡張子とみなさない */
+function file_get_extension($filename) {
+    if(preg_match('/\.(?=[0-9]*[a-z])([a-z0-9]{1,8})$/i', page_get_simplename($filename), $matches))
+	return $matches[1];
+    return '';
+}
+
+/* 書き方の違う同じ形式の拡張子を 1 つにそろえる。種類の「/」の後ろにも使う */
+function file_extension_format($extension) {
+    $extension = strtolower($extension);
+    $same = array('jpg' => 'jpeg', 'jpe' => 'jpeg', 'jfif' => 'jpeg', 'pjpeg' => 'jpeg', 'htm' => 'html',
+		  'markdown' => 'md', 'tif' => 'tiff', 'plain' => 'txt');
+    return isset($same[$extension]) ? $same[$extension] : $extension;
+}
+
+/* 種類の「/」の後ろを拡張子と比べられる形にする (image/x-png; a=b なら png)。種類の形でなければ '' */
+function file_content_type_format($content_type) {
+    $parts = explode(';', strtolower($content_type));
+    $names = explode('/', trim($parts[0]));
+    return count($names) == 2 ? file_extension_format(preg_replace('/^x-/', '', $names[1])) : '';
+}
+
+/*
+ * 今の名前の拡張子が中身と違うなら、それを知らせる文を返す。違うと言えなければ ''。
+ * JPEG・PNG・GIF の種類は添付のときに中身から決まる (file_image_write()) ので、種類と比べる。
+ * ほかの種類はブラウザの申告で、正しい .pptx でも octet-stream になることがある。
+ * アップロード時の拡張子と比べ、種類は「合っている」と言うときにだけ使う。
+ * 設計は docs/development/design-rename-extension-notice.md §7。
+ */
+function file_extension_warning(&$page) {
+    $extension = file_get_extension($page['name']);
+    $original = file_get_extension(default_value($page['meta']['original_filename'], ''));
+    $format = file_extension_format($extension);
+    $type_format = file_content_type_format(default_value($page['meta']['Content-type'], ''));
+    if($format === $type_format || ($extension === '' && $original === ''))
+	return '';
+
+    $handler = &file_get_content_type_handler($page);
+    if($handler['embed'] === 'file_image_embed') {
+	$vars = array('extension' => '.' . $extension, 'format' => strtoupper($type_format));
+	if($extension === '')
+	    return lf('There is no extension (the contents are $format$)', $vars);
+	return lf('Does not match the extension $extension$ (the contents are $format$)', $vars);
+    }
+
+    if($original === '' || $format === file_extension_format($original) ||
+       ($format === 'md' && file_is_markdown($page)))
+	return '';
+    return lf('Differs from the extension when uploaded, $extension$', array('extension' => '.' . $original));
+}
+
+/* 拡張子が中身と違うことの印 (赤字)。添付の画面と添付の一覧 (option/attach.inc) で使う */
+function file_append_extension_warning($dom, $text) {
+    dom_append_text($dom, ' ');
+    dom_append_text(dom_append_child($dom, 'small', 'extension_mismatch'), $text);
+}
+
 function file_show(&$page, $dom) {
     $content_type = file_get_content_type($page);
     $content_type_handler = &file_get_content_type_handler($page);
@@ -66,8 +123,11 @@ function file_show(&$page, $dom) {
 
     $dl = dom_append_child($dom, 'dl');
 
-    file_append_meta_info($dl, l('Original file name'), $page['meta']['original_filename']);
-    file_append_meta_info($dl, l('File type'), $page['meta']['Content-type']);
+    $name_dd = file_append_meta_info($dl, l('Original file name'), $page['meta']['original_filename']);
+    $type_dd = file_append_meta_info($dl, l('File type'), $page['meta']['Content-type']);
+    $warning = file_extension_warning($page);
+    if($warning !== '')
+	file_append_extension_warning($type_dd ? $type_dd : $name_dd, $warning);
     file_append_meta_info($dl, l('File size'), $page['contents_size'], l('byte(s)'), 'number_format');
     file_append_meta_info($dl, l('Description'), $page['meta']['description']);
 

@@ -373,7 +373,7 @@ Markdownの箇条書きの項目で''Shift+Enter''を押すと，記号を付け
 -新しい名前のページ(子ページの分も含めて)が1つでも既にあると，何も変えずに止まります．
 -''他のページのリンクや本文は書き換えません．''元の名前へのリンクは，存在しないページへのリンクになります．必要ならリンクを書き直してください．
 -''履歴は付いていきません．''古い版は元の名前の履歴に残り，元の名前は[[削除されたページ:../SiteMenu#削除されたページ]]に載ります．元の名前にリネームし直すと，その履歴もまた見えるようになります．
--''添付ファイルの拡張子を変えても，中身の形式は変わりません．''PDFを ''.png'' にしても画像にはならないので，拡張子が変わったときは画面で知らせます．別の形式にするには，変換したファイルを添付し直してください．
+-''添付ファイルの拡張子を変えても，中身の形式は変わりません．''PDFを ''.png'' にしても画像にはならないので，拡張子が変わったときは画面で知らせます．別の形式にするには，変換したファイルを添付し直してください．拡張子が中身と違う添付ファイルには，そのページの''ファイルの種類''の横と，''添付''の画面の一覧に赤字で印が出ます．
 
 *Markdownに変換
 種別wikiのページを，種別Markdownのページに変換します．種別wikiのページにだけ出ます．
@@ -956,7 +956,7 @@ Changes the name of the page. Those who can edit both the old name and the new n
 -If a page with a new name (including those of the subpages) already exists, it stops without changing anything.
 -''Links and text in other pages are not rewritten.'' Links to the old name become links to a page that does not exist. Rewrite them if needed.
 -''The history does not move with the page.'' The old versions stay in the history of the old name, and the old name appears in [[Deleted pages:../SiteMenu#Deleted pages]]. Renaming the page back to the old name makes that history visible again.
--''Changing the extension of an attached file does not change its format.'' A PDF renamed to ''.png'' does not become an image, so a notice is shown when the extension changes. To make it another format, attach the converted file.
+-''Changing the extension of an attached file does not change its format.'' A PDF renamed to ''.png'' does not become an image, so a notice is shown when the extension changes. To make it another format, attach the converted file. An attached file whose extension does not match its contents is marked in red, next to ''File type'' on its page and in the list on the ''Attach'' screen.
 
 *Convert to Markdown
 Converts a page of type wiki into a page of type Markdown. It is shown only on pages of type wiki.
