@@ -237,14 +237,20 @@ form.text_edit.type_markdown > .notation > * {
 <?php
 $hsv_bg = color_html_to_hsv(THEME_COLOR_BACKGROUND);
 if($hsv_bg['v'] < 0.26)  { ?>
+div.calendar_list li.week_0,
 table.calendar td.week_0 {
     background-color: #591b1b;
 }
+div.calendar_list li.week_6,
 table.calendar td.week_6 {
     background-color: #1b1b59;
 }
+div.calendar_list li.holiday,
 table.calendar td.holiday {
     background-color: #591b1b;
+}
+div.calendar_list .event_name {
+    color: #ccc;
 }
 table.calendar td.month_border.border_top {
     border-top: solid 2px #ffffff;

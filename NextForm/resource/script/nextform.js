@@ -247,7 +247,7 @@ function scrollSetup() {
 	});
     });
 
-    $$('table.calendar a').each(function(element) {
+    $$('table.calendar a, div.calendar_list a.button').each(function(element) {
 	element.observe('click', function(event) {
 	    scrollSet();
 	});

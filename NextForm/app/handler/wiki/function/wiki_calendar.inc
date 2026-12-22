@@ -108,6 +108,9 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
 	    $calendar_mode = 'weeks';
     }
 
+    /* 狭い画面の一覧の順。asc (古い順) だけを受け付け、ほかは新しい順 (並びを渡されても壊れない) */
+    $is_list_asc = isset($args['calendar_order']) && $args['calendar_order'] === 'asc';
+
     if($calendar_mode == 'month') {
 	$behind = 5;
 	$ahead = 5;
@@ -119,12 +122,12 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
 	 * URL の値は上限に収める。本文でそれより広く書いてあれば、本文の値まで
 	 * (▲▼や「移動」は今の範囲を URL に写すので、本文の値より狭めない)。
 	 */
+	$behind_max = max(WIKI_CALENDAR_URL_WEEKS_MAX, $behind);
+	$ahead_max = max(WIKI_CALENDAR_URL_WEEKS_MAX, $ahead);
 	if(!empty($args['calendar_behind'])) 
-	    $behind = min(max((int)$args['calendar_behind'], 0),
-			  max(WIKI_CALENDAR_URL_WEEKS_MAX, $behind));
+	    $behind = min(max((int)$args['calendar_behind'], 0), $behind_max);
 	if(!empty($args['calendar_ahead'])) 
-	    $ahead = min(max((int)$args['calendar_ahead'], 0),
-			 max(WIKI_CALENDAR_URL_WEEKS_MAX, $ahead));
+	    $ahead = min(max((int)$args['calendar_ahead'], 0), $ahead_max);
     }
 
     $dayrules = wiki_operator_calendar_get_dayrules(WIKI_CALENDAR_RULES_DEFAULT . "\n" . $target);
@@ -173,7 +176,18 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
     if($is_title_mode)
 	wiki_operator_calendar_find_day_pages($basepagename, $weeks, $day_pages, $day_numbers_max);
 
+    /*
+     * 狭い画面では、show=title の表の代わりに縦の一覧を見せる (docs/development/
+     * design-calendar-narrow-list.md)。どちらも書き出し、CSS が画面の幅で片方だけを見せる。
+     * サイドは狭い画面では丸ごと隠れるので、一覧を書き出さない。
+     */
+    $has_list = $is_title_mode &&
+	!(isset($context['page']['is_main']) && $context['page']['is_main'] === false);
+    $list_days = array();
+
     $table = dom_append_child($dom, 'table', 'calendar');
+    if($has_list)
+	dom_append_class($table, 'with_list');
     dom_append_class($table, 'nosort');
     $thead = dom_append_child($table, 'thead');
     $tbody = dom_append_child($table, 'tbody');
@@ -308,6 +322,11 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
 	    } else {
 		dom_append_text($dd, '');
 	    }
+	    if($has_list && ($is_day_page || !empty($event_names) || $day['name'] == $now_date) &&
+	       ($calendar_mode != 'month' || $day['month'] == $base_month)) {
+		$list_days[] = array('day' => $day, 'dayofweek' => $d, 'classes' => $classes,
+				     'event_names' => $event_names, 'td' => $td, 'dd' => $dd);
+	    }
 	    $preday = &$day;
 	}
 	if($w == 0 && $calendar_mode == 'weeks') {
@@ -323,6 +342,8 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
 		      'calendar_mode' => $calendar_mode,
 		      'calendar_behind' => $behind,
 		      'calendar_ahead' => $ahead);
+    if($is_list_asc)
+	$new_args['calendar_order'] = 'asc';
 
     if($calendar_mode == 'weeks') {
 	$caption_text_start = nf_date(l('%b %Y'), $weeks[0][0]['time']);
@@ -405,6 +426,151 @@ function wiki_operator_calendar(&$context, $dom, $tree) {
     $a = dom_append_link($form, url_make(url_pagename($context['page'])), l('Back'), 'button');
     //if(!isset($args['calendar']))
     //dom_append_class($a, 'disabled');
+
+    if($has_list) {
+	/*
+	 * 一覧の順を逆にするボタン。一覧のときだけ CSS が見せる。hidden は span に付ける
+	 * (a.button には display の規則があり、直に付けても隠れない)。
+	 */
+	$next_args = $new_args;
+	if($calendar_mode == 'month') {
+	    unset($next_args['calendar_ahead']);
+	    unset($next_args['calendar_behind']);
+	}
+	unset($next_args['calendar_order']);
+	if(!$is_list_asc)
+	    $next_args['calendar_order'] = 'asc';
+	$span = dom_append_child($form, 'span', 'list_order');
+	dom_set_attribute($span, 'hidden', 'hidden');
+	$a = dom_append_link($span, url_make(url_pagename($context['page']), $next_args),
+			     $is_list_asc ? l('Newest first') : l('Oldest first'), 'button');
+	dom_set_attribute($a, 'rel', 'nofollow');
+
+	$list = dom_append_child($dom, 'div', 'calendar_list');
+	dom_set_attribute($list, 'hidden', 'hidden');
+	$later = null;
+	$earlier = null;
+	if($calendar_mode == 'weeks') {
+	    $range = dom_append_child($list, 'div', 'range');
+	    dom_append_text($range, nf_date('%-m/%-d', $weeks[0][0]['time']) . ' 〜 ' .
+			    nf_date('%-m/%-d', $weeks[$weeks_num - 1][6]['time']));
+	    if($ahead < $ahead_max) {
+		$later = $new_args;
+		$later['calendar_ahead'] += 2;
+	    }
+	    if($behind < $behind_max) {
+		$earlier = $new_args;
+		$earlier['calendar_behind'] += 2;
+	    }
+	}
+	wiki_operator_calendar_append_more($list, $context['page'], '▲', $is_list_asc ? $earlier : $later, !$is_list_asc);
+	wiki_operator_calendar_append_list(
+	    $list, $is_list_asc ? $list_days : array_reverse($list_days), $calendar_mode == 'weeks', $now_date);
+	wiki_operator_calendar_append_more($list, $context['page'], '▼', $is_list_asc ? $later : $earlier, $is_list_asc);
+    }
+}
+
+/*
+ * 一覧の端の、週の範囲を広げるボタン。一覧は空いた日を出さないので、押しても行が増えない
+ * ことがある。何が起きるか分かるように文字を付ける。$args が null (上限に着いた側と月の
+ * 表示) なら出さない。
+ */
+function wiki_operator_calendar_append_more($list, &$page, $mark, $args, $is_later) {
+    if(is_null($args))
+	return;
+    $text = $is_later ? l('Show later weeks') : l('Show earlier weeks');
+    $a = dom_append_link($list, url_make(url_pagename($page), $args), $mark . ' ' . $text, 'button more');
+    dom_set_attribute($a, 'rel', 'nofollow');
+}
+
+/*
+ * 狭い画面の一覧の中身。$list_days は見せる順の日 (マスを作ったときの値と要素)。
+ * 題名と「＋」はマスに作ったものを写す。権限・maxlength=・番号が表と食い違わない。
+ */
+function wiki_operator_calendar_append_list($list, $list_days, $is_weeks, $now_date) {
+    global $WIKI_CALENDAR_WEEK_NAME;
+
+    if(empty($list_days)) {
+	$p = dom_append_child($list, 'p', 'none');
+	dom_append_text($p, l('There are no pages in this period.'));
+	return;
+    }
+
+    $ul = dom_append_child($list, 'ul', 'days');
+    foreach($list_days as $list_day) {
+	$day = $list_day['day'];
+	$td = $list_day['td'];
+
+	$classes = array();
+	foreach($list_day['classes'] as $class) {
+	    if(strpos($class, 'month_border') !== 0)	/* 月の境目の線は出さない */
+		$classes[] = $class;
+	}
+	$li = dom_append_child($ul, 'li', implode(' ', $classes));
+	foreach(array('data-ref-pagename', 'data-ref-ticket') as $name) {
+	    if($td->hasAttribute($name))
+		dom_set_attribute($li, $name, $td->getAttribute($name));
+	}
+	if($day['name'] == $now_date)
+	    dom_set_attribute($li, 'aria-current', 'date');
+
+	/* 日付。ページのある日は文字、無い日はページを作るリンク (マスと同じ) */
+	$date = dom_append_child($li, 'div', 'date');
+	$label = $date;
+	if(!in_array('exists', $list_day['classes'])) {
+	    $label = dom_append_link($date, url_make($day['pagename']));
+	    dom_set_attribute($label, 'rel', 'nofollow');
+	}
+	$span = dom_append_child($label, 'span', 'day');
+	dom_append_text($span, nf_date($is_weeks ? '%-m/%-d' : '%-d', $day['time']));
+	dom_append_text($label, ' ');
+	$span = dom_append_child($label, 'span', 'week');
+	dom_append_text($span, l($WIKI_CALENDAR_WEEK_NAME[$list_day['dayofweek']]));
+
+	$body = dom_append_child($li, 'div', 'body');
+	foreach($list_day['event_names'] as $event_name) {
+	    $div = dom_append_child($body, 'div', 'event_name');
+	    dom_append_text($div, $event_name);
+	}
+	foreach($list_day['dd']->childNodes as $node) {
+	    if(!($node instanceof DOMElement))
+		continue;
+	    if($node->tagName == 'ul')
+		wiki_operator_calendar_append_list_pages($body, $node);
+	    else	/* 「＋」。題名が 3 行で切れても残るように、日付の欄に置く */
+		$date->appendChild($node->cloneNode(true));
+	}
+    }
+}
+
+/*
+ * マスのページの箇条書き (ul.day_pages) を一覧に写す。タイトルの無いページの目次は、見出しを
+ * 「 / 」でつないで、そのページへのリンク 1 本にする (見出しの多い日が長く伸びないように)。
+ * リンクの文字は span で包む。3 行で切る指定を余白のある要素に付けると、余白に 4 行目が覗く。
+ */
+function wiki_operator_calendar_append_list_pages($body, $day_pages) {
+    $ul = $day_pages->cloneNode(true);
+    $body->appendChild($ul);
+    $xpath = new DOMXPath(dom_owner($ul));
+    foreach($ul->childNodes as $li) {
+	$a = $li->firstChild;
+	if(!($a instanceof DOMElement && $a->tagName == 'a')) {
+	    $pagename = $li->getAttribute('data-ref-pagename');
+	    $text = implode(' / ', array_filter(
+		wiki_operator_calendar_toc_lines($li, $xpath), 'strlen'));
+	    if($text === '')
+		$text = page_get_simplename($pagename);
+	    while($li->firstChild)
+		$li->removeChild($li->firstChild);
+	    $a = dom_append_page_link($li, $text, $pagename);
+	}
+	if(!in_array('title', explode(' ', $a->getAttribute('class'))))
+	    dom_append_class($a, 'title');
+	$span = dom_create_child($a, 'span', 'text');
+	while($a->firstChild)
+	    $span->appendChild($a->firstChild);
+	$a->appendChild($span);
+    }
 }
 
 /*
