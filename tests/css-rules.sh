@@ -95,6 +95,14 @@ rules_common() {
     check "カレンダーの「＋」は指で押せる高さ (24px 以上)" \
           "bool(re.search(r'table\.calendar[^{},]*a\.create\s*\{[^}]*min-height:\s*(2[4-9]|[3-9][0-9])px', css, re.S))"
 
+    # 狭い画面のカレンダーの一覧。表と一覧は両方書き出してあるので、切り替える規則が狭い
+    # @media screen の外に出ると、広い画面や印刷で両方見えるか、どちらも見えなくなる。
+    # 見え方そのものは calendar-list.sh がブラウザで見る。
+    check "カレンダーの一覧と順のボタンは狭い画面の @media の中でだけ見せる" \
+          "len(re.findall(r'(?:calendar_list|list_order)\[hidden\]', css)) == 2 and bool(re.search(r'@media screen and \(max-width: 767px\) \{(?:[^{}]*\{[^{}]*\})*?[^{}]*list_order\[hidden\](?:[^{}]*\{[^{}]*\})*?[^{}]*calendar_list\[hidden\]', css, re.S))"
+    check "カレンダーの一覧の題名は 3 行で切る" \
+          "bool(re.search(r'calendar_list a\.title span\.text\s*\{[^}]*-webkit-line-clamp:\s*3', css, re.S))"
+
     # 折りたたみ (:::details) の summary が押せると分かること。
     # cursor が既定のままだと、畳まれた見出しがただの太字に見えて誰も押さない。
     check "折りたたみの summary に cursor: pointer がある" \

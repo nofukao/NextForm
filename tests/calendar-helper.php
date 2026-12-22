@@ -7,7 +7,9 @@
  * 検査名:
  *   write <名前> <種別> <本文>    normalize を通して保存する (written=1/0)
  *   delete <名前>                 ページを消す (deleted=1/0)
- *   render <名前> [calendar の値] 管理者 (書ける人) としてページの本文を描いた HTML
+ *   render <名前> [calendar の値] [引数=値..]
+ *                                 管理者 (書ける人) としてページの本文を描いた HTML
+ *   side <名前> [calendar の値]   サイドのページとして描いた HTML
  *   views <名前>                  種別 wiki のページを描き、そのあいだに「読んだ」と
  *                                 記録されたページ (views=<空白区切り>)
  *   guest <型>=<権限>..           ログインしていない利用者の権限を、ページ名の型 (fnmatch) ごとに
@@ -64,11 +66,19 @@ case 'delete':
     break;
 
 case 'render':
+case 'side':
     $page = page_read($rest[0]);
-    $page['is_main'] = true;
+    $page['is_main'] = ($check === 'render');
     $page['args'] = array();
     if(isset($rest[1]))
 	$page['args']['calendar'] = $rest[1];
+    foreach(array_slice($rest, 2) as $arg) {
+	list($name, $value) = explode('=', $arg, 2);
+	$page['args'][$name] = $value;
+    }
+    /* サイドのページは URL の引数を見る (page_args) */
+    if($check === 'side')
+	$_GET = $page['args'];
     $dom = dom_create_document();
     wiki_convert($page, $dom);
     echo(dom_save_html($dom));

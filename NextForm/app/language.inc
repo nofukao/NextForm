@@ -86,6 +86,11 @@ $LANGUAGE['ja'] = array(
     'Monthly' => '月',
     'Weekly' => '週',
     'Add a page for this day' => 'この日にページを足す',
+    'Newest first' => '新しい順',
+    'Oldest first' => '古い順',
+    'Show later weeks' => '先の週も出す',
+    'Show earlier weeks' => '前の週も出す',
+    'There are no pages in this period.' => 'この期間のページはありません。',
     'Download' => 'ダウンロード',
 
     'First' => '最初',

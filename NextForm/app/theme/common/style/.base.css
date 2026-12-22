@@ -421,12 +421,15 @@ table.calendar td.month_border.border_right {
 table.calendar td.today {
     border: solid 3px yellow !important;
 }
+div.calendar_list li.week_0,
 table.calendar td.week_0 {
     background-color: #fdd;
 }
+div.calendar_list li.week_6,
 table.calendar td.week_6 {
     background-color: #ddf;
 }
+div.calendar_list li.holiday,
 table.calendar td.holiday {
     background-color: #fdd;
 }
@@ -481,6 +484,106 @@ article.side table.calendar td.exists dt.day {
     table.calendar td.exists:after {
 	content: "...";
     }
+}
+
+/*
+ * wiki &calendar list
+ *
+ * 狭い画面では、表 (with_list) の代わりに、後ろに書き出してある一覧を見せる。
+ * 一覧と順のボタンはふだん hidden 属性で隠れている。年月と ◀ ▶ は表の caption をそのまま使う。
+ * サイドのカレンダーには一覧が無く、上の規則のまま。印刷 (screen でない) は表のまま。
+ */
+@media screen and <?php echo(THEME_IS_DEVICE_SMALL); ?> {
+    table.calendar.with_list > thead,
+    table.calendar.with_list > tbody {
+	display: none;
+    }
+    table.calendar span.list_order[hidden] {
+	display: inline;
+    }
+    table.calendar span.list_order a {
+	margin: 4px;
+    }
+    div.calendar_list[hidden] {
+	display: block;
+    }
+}
+/* 題名の幅を稼ぐため、左右に少し外へ広げる。引用 (white-space: pre) の中でも折り返す */
+div.calendar_list {
+    margin: 0 -8px;
+    font-size: <?php echo(round(THEME_FONT_SIZE_NORMAL * 0.93)); ?>px;
+    line-height: 1.4;
+    white-space: normal;
+}
+div.calendar_list .range {
+    text-align: center;
+}
+div.calendar_list a.button.more {
+    display: block;
+    height: auto;
+    line-height: 40px;
+    margin: 4px 0;
+    text-align: center;
+}
+section.page div.calendar_list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+div.calendar_list ul.days > li {
+    display: flex;
+    box-sizing: border-box;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 4px;
+    border-bottom: solid 1px #ddd;
+}
+div.calendar_list ul.days > li.today {
+    border: solid 3px yellow;
+}
+/* 日付の欄。曜日は入らなければ折り返す (週の表示の 12/21 や、英語の曜日) */
+div.calendar_list .date {
+    flex: 0 0 3.2em;
+    margin-right: 6px;
+    padding-top: 4px;
+}
+div.calendar_list .date a {
+    display: block;
+    min-height: 36px;
+}
+section.page div.calendar_list .date a.create {
+    min-height: 28px;
+    line-height: 28px;
+    text-align: center;
+    text-decoration: none;
+}
+div.calendar_list .body {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+/* 予定だけの日ではこれが主役になるので、表のマスより大きく濃くする */
+div.calendar_list .event_name {
+    padding: 4px 0;
+    font-size: <?php echo(max(12, round(THEME_FONT_SIZE_NORMAL * 0.8))); ?>px;
+    color: #555;
+}
+div.calendar_list ul.day_pages li {
+    margin: 0;
+    padding: 0;
+}
+/* 題名。右端まで押せて、3 行で切る (切る指定は余白の無い中の span に付ける) */
+div.calendar_list a.title {
+    display: block;
+    box-sizing: border-box;
+    min-height: 40px;
+    padding: 4px 0;
+}
+div.calendar_list a.title span.text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
 }
 
 /* wiki &include */

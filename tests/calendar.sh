@@ -26,7 +26,11 @@
 #   4. show=toc (今までの目次の表示) は今のまま。知らない show= の値は既定 (タイトル)
 #   5. maxlength= (マスの文字数の上限)。ページごとに数え、見た目の 1 文字を 1 とする
 #   6. &datepages が _N のページも拾うこと
-#   7. PHP の警告が出ないこと
+#   7. 狭い画面の一覧 (design-calendar-narrow-list.md)。表の後ろに隠して書き出し、狭い画面でだけ
+#      CSS が見せる。出す日、順 (calendar_order)、週の範囲、権限、show=toc でも同じ一覧が出ること、
+#      サイドに出ないこと。
+#      見え方は tests/calendar-list.sh で見る
+#   8. PHP の警告が出ないこと
 #
 # ページを作るので、必ず複製したサイトに対して実行する。
 # 複製元には触らない。sudo が要る。
@@ -235,6 +239,55 @@ import re, sys
 m = re.search(r"<a [^>]*class=\"[^\"]*\bcreate\b[^\"]*\"[^>]*>", sys.stdin.read())
 print(m.group(0) if m else "")
 '
+}
+
+# カレンダーの HTML $1 の一覧 (div.calendar_list)。無ければ空
+list_of() {
+    printf '%s' "$1" | python3 -c '
+import re, sys
+s = sys.stdin.read()
+i = s.find("<div class=\"calendar_list\"")
+if i < 0:
+    sys.exit()
+depth = 0
+for m in re.finditer(r"<div\b|</div>", s[i:]):
+    depth += 1 if m.group(0) == "<div" else -1
+    if depth == 0:
+        print(s[i:i + m.end()])
+        break
+'
+}
+
+# 一覧の HTML $1 の日を、並んだ順に「月-日」でつなぐ
+list_days_of() {
+    printf '%s' "$1" | python3 -c '
+import re, sys
+print(" ".join(re.findall(r"<li class=\"[^\"]*\bweek_\d[^\"]*\" data-ref-pagename=\"[^\"]*/\d{4}-(\d\d-\d\d)\"", sys.stdin.read())))
+'
+}
+
+# 一覧の HTML $1 の日 $2 (ページ名) の行。行の中に ul があるので、次の日の手前まで
+list_row_of() {
+    printf '%s' "$1" | python3 -c '
+import re, sys
+s = sys.stdin.read()
+rows = re.split(r"(?=<li class=\"[^\"]*\bweek_\d)", s)
+for row in rows[1:]:
+    if re.match(r"<li [^>]*data-ref-pagename=\"%s\"" % re.escape(sys.argv[1]), row):
+        print(row)
+' "$2"
+}
+
+# HTML $1 の、文字が $2 を含むリンクの行き先の引数 (calendar で始まるもの。名前の順に & でつなぐ)
+args_of() {
+    printf '%s' "$1" | python3 -c '
+import html, re, sys
+for tag, text in re.findall(r"(<a [^>]*>)(.*?)</a>", sys.stdin.read(), re.S):
+    if sys.argv[1] in text:
+        href = html.unescape(re.search(r"href=\"([^\"]*)\"", tag).group(1))
+        print("&".join(sorted(a for a in href.split("&") if a.startswith("calendar"))))
+        break
+' "$2"
 }
 
 # 文字列が含まれるか (yes/no)。curl | grep -q は pipefail で落ちるので使わない
@@ -507,7 +560,96 @@ check_eq "past は日付の部分で比べる (2026-08-04_9 と 2026-08-03_2 は
          "$(contains "$DP" "data-link-pagename=\"$D/2026-08-04_9\"")|$(contains "$DP" "data-link-pagename=\"$D/2026-08-03_2\"")|$(contains "$DP" "data-link-pagename=\"$D/2026-08-06\"")"
 echo
 
-echo "7. PHP の警告"
+echo "7. 狭い画面の一覧"
+w "$P/Plan"  wiki "$(printf -- '&calendar([[%s]]){\n* 8 24 * * 架空の予定\n* 8 25 * * 架空の祝日 holiday\n* 8 3 * * 重なる予定\n* 9 1 * * 次の月の予定\n};\n' "$D")"
+w "$P/PlanWeeks" wiki "$(printf -- '&calendar([[%s]],weeks,behind=0,ahead=1){\n* 8 31 * * 月末の予定\n* 9 1 * * 月初の予定\n};\n' "$D")"
+w "$P/WideWeeks" wiki "$(printf -- '&calendar([[%s]],weeks,behind=20,ahead=0);\n' "$D")"
+PLAN="$(helper render "$P/Plan" 2026-08)"
+L="$(list_of "$PLAN")"
+check_eq "表の後ろに、隠した一覧を 1 つ書き出す" "yes|yes" \
+         "$(contains "$PLAN" '</table><div class="calendar_list" hidden')|$(contains "$PLAN" '<table class="calendar with_list')"
+check_eq "  新しい日が上。ページのある日と予定のある日だけで、空いた日と前後の月の日は出ない" \
+         "08-25 08-24 08-21 08-20 08-19 08-18 08-17 08-14 08-13 08-12 08-11 08-10 08-07 08-06 08-04 08-03" "$(list_days_of "$L")"
+R="$(list_row_of "$L" "$D/2026-08-03")"
+check_eq "  題名はマスと同じ (順・「＋」の行き先)" "一つ目|2026-08-03 二つ目|三つ目|十番目|?$D/2026-08-03_11" "$(titles_of "$R")|$(create_of "$R")"
+check_eq "  「＋」は題名の外 (日付の欄) に 1 つだけ" "1|yes" \
+         "$(printf '%s' "$R" | grep -o '＋' | wc -l)|$(contains "$(printf '%s' "$R" | tr -d '\n' | sed 's/<div class="body">.*//')" '＋')"
+check_eq "  ページのある日の日付は文字、曜日が付く。予定の名前も出る" "no|yes|yes" \
+         "$(contains "$(printf '%s' "$R" | tr -d '\n' | sed 's/<div class="body">.*//' | sed 's/<a class="create.*//; s/<a [^>]*create.*//')" '<a ')|$(contains "$R" '<span class="week">')|$(contains "$R" '重なる予定')"
+check_eq "  ダブルクリックの編集の属性は表のマスと同じ" "$(ticket_of "$(td_of "$PLAN" "$D/2026-08-03")")" "$(ticket_of "$(printf '%s' "$R" | head -1 | sed 's/>.*//')")"
+R="$(list_row_of "$L" "$D/2026-08-25")"
+check_eq "  祝日だけの日: 色の印と名前が付き、日付はページを作るリンク" "yes|yes|yes|yes|" \
+         "$(contains "$R" 'holiday')|$(contains "$R" '架空の祝日')|$(contains "$R" "href=\"?$D/2026-08-25\"")|$(contains "$R" 'rel="nofollow"')|$(create_of "$R")"
+L="$(list_of "$ADMIN")"
+check_eq "題名の無いページは、見出しをつないだ 1 本のリンク" "見出しいち / 見出しに / 見出しさん|yes" \
+         "$(titles_of "$(list_row_of "$L" "$D/2026-08-17")")|$(contains "$(list_row_of "$L" "$D/2026-08-17")" "href=\"?$D/2026-08-17\"")"
+check_eq "  文字の無いページもリンクになる" "6" \
+         "$(titles_of "$(list_row_of "$L" "$D/2026-08-11")" | awk -F'|' '{ for(i = 1; i <= NF; i++) if($i != "") n++; print n }')"
+check_eq "maxlength= は一覧でも同じに切る (題名・見出し)" "あいう…|見出し…" \
+         "$(titles_of "$(list_row_of "$(list_of "$(main_html "$P/Max&calendar=2026-08")")" "$D/2026-08-14")" | cut -d'|' -f1)|$(titles_of "$(list_row_of "$(list_of "$(main_html "$P/Max&calendar=2026-08")")" "$D/2026-08-17")")"
+L="$(list_of "$GUEST")"
+check_eq "読めないページの題名は一覧にも出ない。読めないページだけの日は出ない" "no|読める|" \
+         "$(contains "$GUEST" '読めない<')|$(titles_of "$(list_row_of "$L" "$D/2026-08-12")")|$(list_row_of "$L" "$D/2026-08-13")"
+check_eq "  書けない人には「＋」を出さない" "" "$(create_of "$(list_row_of "$L" "$D/2026-08-03")")"
+check_eq "出す日の無い月は、そう書く" "|yes" \
+         "$(list_days_of "$(list_of "$(main_html "$P/Cal&calendar=2025-01")")")|$(contains "$(list_of "$(main_html "$P/Cal&calendar=2025-01")")" 'class="none"')"
+# 今日の行。時間帯はサイトのもの (ニューヨーク)
+TODAY="$(TZ=America/New_York date +%Y-%m-%d)"
+R="$(list_row_of "$(list_of "$(main_html "$P/Cal")")" "$D/$TODAY")"
+check_eq "今日はページが無くても出す" "yes|yes|yes" \
+         "$(contains "$R" 'today')|$(contains "$R" 'aria-current="date"')|$(contains "$R" "href=\"?$D/$TODAY\"")"
+
+echo "  -- 順 (calendar_order)"
+H="$(main_html "$P/Plan&calendar=2026-08")"
+O="$(main_html "$P/Plan&calendar=2026-08&calendar_order=asc")"
+check_eq "asc で古い日が上" "08-03 08-04 08-06" "$(list_days_of "$(list_of "$O")" | cut -d' ' -f1-3)"
+check_eq "順のボタンは隠した span の中。押すと今の月のまま順だけ変わる" "yes|calendar=2026-08-01&calendar_mode=month&calendar_order=asc|calendar=2026-08-01&calendar_mode=month" \
+         "$(contains "$H" '<span class="list_order" hidden')|$(args_of "$H" '古い順')|$(args_of "$O" '新しい順')"
+check_eq "  ◀ ▶ と「週」と「移動」に引き継ぐ。「戻す」には付けない" "yes|yes|yes|yes|" \
+         "$(contains "$(args_of "$O" '◀')" 'calendar_order=asc')|$(contains "$(args_of "$O" '▶')" 'calendar_order=asc')|$(contains "$(args_of "$O" '週')" 'calendar_order=asc')|$(contains "$O" 'name="calendar_order" value="asc"')|$(args_of "$O" '戻す')"
+check_eq "  新しい順のときは URL に付けない" "no" "$(contains "$(args_of "$H" '▶')$(args_of "$H" '週')" 'calendar_order')"
+check_eq "  知らない値と並び (calendar_order[]=) は新しい順" "08-25|200|08-25" \
+         "$(list_days_of "$(list_of "$(main_html "$P/Plan&calendar=2026-08&calendar_order=x")")" | cut -d' ' -f1)|$(curl -sk -o /dev/null -w '%{http_code}' "${URL}/?$P/Plan&calendar=2026-08&calendar_order%5B%5D=asc")|$(list_days_of "$(list_of "$(main_html "$P/Plan&calendar=2026-08&calendar_order%5B%5D=asc")")" | cut -d' ' -f1)"
+
+echo "  -- 週の表示"
+H="$(main_html "$P/PlanWeeks&calendar=2026-08-26")"
+L="$(list_of "$H")"
+check_eq "日付に月も付く。月をまたいでも両方の月の日を出す" "09-01 08-31|yes|yes" \
+         "$(list_days_of "$L")|$(contains "$L" '>9/1</span>')|$(contains "$L" '>8/31</span>')"
+check_eq "  今の範囲を書く" "yes" "$(contains "$L" '8/23 〜 9/5')"
+check_eq "  新しい順: 上の端は先へ、下の端は過去へ広げる" \
+         "calendar=2026-08-26&calendar_ahead=3&calendar_behind=0&calendar_mode=weeks|calendar=2026-08-26&calendar_ahead=1&calendar_behind=2&calendar_mode=weeks" \
+         "$(args_of "$L" '▲')|$(args_of "$L" '▼')"
+L="$(list_of "$(main_html "$P/PlanWeeks&calendar=2026-08-26&calendar_order=asc")")"
+check_eq "  古い順: 入れ替わり、順も引き継ぐ" \
+         "08-31 09-01|calendar=2026-08-26&calendar_ahead=1&calendar_behind=2&calendar_mode=weeks&calendar_order=asc|calendar=2026-08-26&calendar_ahead=3&calendar_behind=0&calendar_mode=weeks&calendar_order=asc" \
+         "$(list_days_of "$L")|$(args_of "$L" '▲')|$(args_of "$L" '▼')"
+L="$(list_of "$(main_html "$P/PlanWeeks&calendar=2026-08-26&calendar_mode=weeks&calendar_ahead=12")")"
+check_eq "  URL で広げられる上限に着いた側のボタンは出さない" "no|yes" "$(contains "$L" '▲')|$(contains "$L" '▼')"
+L="$(list_of "$(main_html "$P/WideWeeks&calendar=2026-08-26")")"
+check_eq "  本文に上限より広く書いてあれば、その値が上限" "yes|no" "$(contains "$L" '▲')|$(contains "$L" '▼')"
+check_eq "  月の表示には範囲もボタンも出さない" "no|no" \
+         "$(contains "$(list_of "$PLAN")" '▲')|$(contains "$(list_of "$PLAN")" 'class="range"')"
+
+echo "  -- show=toc (マスは目次のまま、一覧は既定と同じ)"
+TOC="$(helper render "$P/Toc" 2026-08)"
+TOCG="$(main_html "$P/Toc&calendar=2026-08")"
+check_eq "一覧は既定の &calendar の一覧と 1 字も違わない (管理者・未ログインの人)" "yes|yes|yes" \
+         "$([[ -n "$(list_of "$TOC")" ]] && echo yes)|$([[ "$(list_of "$TOC")" == "$(list_of "$ADMIN")" ]] && echo yes)|$([[ "$(list_of "$TOCG")" == "$(list_of "$GUEST")" ]] && echo yes)"
+check_eq "  表に印が付き、順のボタンも 1 つ出る" "yes|1" \
+         "$(contains "$TOC" '<table class="calendar with_list nosort">')|$(printf '%s' "$TOC" | grep -o 'list_order' | wc -l)"
+check_eq "  1 つ目の無い日: 一覧には 2 つ目からが出て、表のマスは今までどおりページの無い日" "九番目|十番目の二|no" \
+         "$(titles_of "$(list_row_of "$(list_of "$TOC")" "$D/2026-08-04")")|$(contains "$(td_of "$TOC" "$D/2026-08-04")" 'exists')"
+check_eq "  maxlength= も既定の一覧と同じに切る" "yes|yes" \
+         "$([[ -n "$(list_of "$(main_html "$P/MaxToc&calendar=2026-08")")" ]] && echo yes)|$([[ "$(list_of "$(main_html "$P/MaxToc&calendar=2026-08")")" == "$(list_of "$(main_html "$P/Max7&calendar=2026-08")")" ]] && echo yes)"
+
+echo "  -- 一覧を出さない所"
+SIDE="$(helper side "$P/Cal" 2026-08)"
+check_eq "サイドには一覧も順のボタンも無く、table の class も今のまま" "yes||" \
+         "$(contains "$SIDE" '<table class="calendar nosort">')|$(list_of "$SIDE")|$(printf '%s' "$SIDE" | grep -o 'list_order')"
+echo
+
+echo "8. PHP の警告"
 log_after=$(sudo wc -l "$PHP_ERROR_LOG" 2>/dev/null | awk '{print $1}')
 log_after="${log_after:-0}"
 NEW_LOG="$(sudo tail -n +"$((log_before + 1))" "$PHP_ERROR_LOG" 2>/dev/null | grep -v '^$' || true)"

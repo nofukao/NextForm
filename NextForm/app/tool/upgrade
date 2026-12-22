@@ -838,6 +838,20 @@ if($up_old_version !== null && version_compare($up_old_version, '0.25.0', '<')) 
     upgrade_out("    書き出し (エクスポート) を使っているなら、直したあとで書き出しを強制でやり直してください");
 }
 
+/*
+ * 0.26.0 で、狭い画面の &calendar を表から縦の一覧に変えた
+ * (docs/development/design-calendar-narrow-list.md)。ToraToraWiki からも知らせる。
+ * docs/upgrade-guide.md の「狭い画面のカレンダーを確かめる」と 1 対 1。
+ * 版数は、この変更を載せて配る版に合わせること。
+ */
+if($up_old_version === null || version_compare($up_old_version, '0.26.0', '<')) {
+    upgrade_out("");
+    upgrade_out("  狭い画面のカレンダーを確かめてください (0.26.0):");
+    upgrade_out("    スマートフォンなどの狭い画面では、&calendar が表の代わりに縦の一覧になります");
+    upgrade_out("    一覧には、ページのある日・今日・予定のある日だけが新しい順に出ます");
+    upgrade_out("    show=toc のカレンダーも、狭い画面では目次ではなく題名の一覧になります");
+}
+
 if($up_backup_path !== null) {
     upgrade_out("");
     upgrade_out("  問題があれば戻せます:");
