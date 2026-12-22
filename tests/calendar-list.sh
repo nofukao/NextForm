@@ -11,13 +11,13 @@
 #
 # 作業ツリーのコードで &calendar を描き、全テーマの CSS と合わせて、いろいろな幅の iframe で
 # 見る (tests/calendar-list/)。確かめるのは次のもの。
-#   - 767px までは一覧、768px からは表。サイドと show=toc は表のまま
+#   - 767px までは一覧、768px からは表。show=toc も同じ。サイドは表のまま
 #   - 横にはみ出さない。題名は 3 行まで。「＋」はいつも見える。行と押せる所の大きさ
-#   - 一覧で押したとき、中身が浮いて出ない。show=toc では今までどおり浮いて出る
+#   - 一覧で押したとき、中身が浮いて出ない
 # 何を書き出すか (出す日・順・権限) は tests/calendar.sh で見る。
 #
 # サイトは作らない (sudo は要らない)。描くのも CSS を作るのも、一時フォルダーに写した
-# 作業ツリーの中で行い、php -S で配る。一時フォルダーは消さずに残し、場所を出す。
+# 作業ツリーの中で行い、php -S で配る。一時フォルダーは終わるときに消す。
 
 set -uo pipefail
 
@@ -31,6 +31,7 @@ if ! command -v firefox > /dev/null; then
 fi
 
 WORK="$(mktemp -d)"
+export TMPDIR="$WORK"    # サイトの写しも同じ場所に作り、まとめて消す
 PHP_PID=""
 FIREFOX_PGID=""
 
@@ -47,7 +48,7 @@ cleanup() {
         kill "$PHP_PID" 2>/dev/null
         wait "$PHP_PID" 2>/dev/null
     fi
-    echo "一時フォルダー (消していません): $WORK ${SITE:-}"
+    rm -rf "$WORK"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
