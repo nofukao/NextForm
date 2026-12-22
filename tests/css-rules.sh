@@ -103,6 +103,11 @@ rules_common() {
     check "カレンダーの一覧の題名は 3 行で切る" \
           "bool(re.search(r'calendar_list a\.title span\.text\s*\{[^}]*-webkit-line-clamp:\s*3', css, re.S))"
 
+    # 添付の拡張子が中身と違うときの印。エラーの色は明るい色調では薄い背景色で、
+    # 文字の色にすると読めない。背景に対するコントラスト (WCAG の 4.5) を見る。
+    check "拡張子の食い違いの印は、背景に対して読める赤" \
+          "(lambda bg, fg: int(fg[0:2], 16) > max(int(fg[2:4], 16), int(fg[4:6], 16)) and (lambda a, b: (max(a, b) + 0.05) / (min(a, b) + 0.05) >= 4.5)(*[sum(w * (lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)(int(x[i:i + 2], 16) / 255) for w, i in ((0.2126, 0), (0.7152, 2), (0.0722, 4))) for x in (bg, fg)]))(re.findall(r'(?:^|\})\s*body,[^{}]*\{[^}]*background-color:\s*#([0-9a-fA-F]{6})', css)[-1], (re.findall(r'small\.extension_mismatch\s*\{[^}]*?color:\s*#([0-9a-fA-F]{6})', css) or ['000000'])[-1])"
+
     # 折りたたみ (:::details) の summary が押せると分かること。
     # cursor が既定のままだと、畳まれた見出しがただの太字に見えて誰も押さない。
     check "折りたたみの summary に cursor: pointer がある" \

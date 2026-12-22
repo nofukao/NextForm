@@ -39,7 +39,8 @@ case 'make':
 	$page['meta']['Content-type'] = $rest[2];
     if(!empty($rest[3]))
 	$page['meta']['original_filename'] = $rest[3];
-    $contents = "本文\n";
+    /* 短すぎると exif_imagetype() が読めずに Notice を出す */
+    $contents = "添付の中身の代わりの本文です。\n";
     $ticket = '';
     printf("written=%d\n", page_write($page, $contents, $ticket) ? 1 : 0);
     break;

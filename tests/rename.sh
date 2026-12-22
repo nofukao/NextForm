@@ -15,6 +15,7 @@
 #   1. 知らせが出る場合と、その文。リネーム自体は今までどおり行い、種類も変えないこと
 #   2. 出さない場合 (書き方だけの違い、中身に合う名前に戻す、Markdown になる、添付でない)
 #   3. 失敗したリネームでは出さないこと。種類の文字がタグとして働かないこと
+#   4. 食い違っている添付に、添付の画面と添付の一覧で赤字の印が出ること。誤って出ないこと
 #
 # 権限を書き換えるので、必ず複製したサイトに対して実行する。
 # 複製元には触らない。root で実行する必要がある。
@@ -33,8 +34,10 @@ ORIGIN="$(printf '%s' "$URL" | sed -E 's;^(https?://[^/]+).*;\1;')"
 
 fail=0
 total=0
+WORK="$(mktemp -d)"
 
 cleanup() {
+    rm -rf "$WORK"
     if [[ "${KEEP:-0}" != "1" ]]; then
         sudo rm -rf "$SITE" 2>/dev/null
     else
@@ -84,6 +87,35 @@ check_rename() {
     n=$((n + 1))
     helper make "RenameTest/$n/$4" file "$2" "$3" > /dev/null
     check_eq "$1" "done=1|$6" "$(result_of "$(rename_page "RenameTest/$n/$4" "RenameTest/$n/$5")")"
+}
+
+# 画面に出た印を「場所: 文字」で出す。場所は添付の画面なら項目名、一覧なら添付の名前。$1 URL の ? の後ろ
+marks_of() {
+    curl -sk "${URL}/?$1" | python3 -I -c '
+import re, sys
+from html import unescape
+s = sys.stdin.read()
+text = lambda t: unescape(re.sub(r"<[^>]*>", "", t)).strip()
+M = r"<small class=\"extension_mismatch\">(.*?)</small>"
+found = 0
+for dt, dd in re.findall(r"<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>", s, re.S):
+    for m in re.findall(M, dd, re.S):
+        found += 1; print(text(dt) + ": " + text(m))
+for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", s, re.S):
+    for td in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S):
+        for m in re.findall(M, td, re.S):
+            found += 1; print(text(re.sub(M, "", td, flags=re.S)) + ": " + text(m))
+if found != len(re.findall(M, s, re.S)): print("ほかの場所にも印がある")
+'
+}
+
+# $1 説明  $2 種類  $3 添付したときの名前  $4 今の名前  $5 期待する印 (添付の画面)
+check_mark() {
+    n=$((n + 1))
+    helper make "RenameTest/m$n" wiki > /dev/null
+    helper make "RenameTest/m$n/$4" file "$2" "$3" > /dev/null
+    check_eq "$1" "$5|${5:+$4: 拡張子が中身と違います}" \
+             "$(marks_of "RenameTest/m$n/$4")|$(marks_of "RenameTest/m$n&option=attach")"
 }
 
 if [[ ! -d "$NF_SITE" ]]; then
@@ -166,7 +198,34 @@ check_eq "種類の < は文字のまま出る" "1" \
          "$(rename_page RenameTest/h.pdf RenameTest/h.png --raw | grep -c '種類(&lt;b&gt;x&lt;/b&gt;/y)')"
 echo
 
-echo "4. PHP の警告"
+echo "4. 食い違いの印 (添付の画面と添付の一覧)"
+check_mark "JPEG の .png" image/jpeg a.jpg a.png "ファイルの種類: 拡張子 .png と合っていません(中身は JPEG)"
+check_mark "最初から .png の名前で添付した JPEG" image/jpeg a.png a.png "ファイルの種類: 拡張子 .png と合っていません(中身は JPEG)"
+check_mark "拡張子を無くした画像" image/png a.png a "ファイルの種類: 拡張子がありません(中身は PNG)"
+check_mark "PDF の .png" application/pdf a.pdf a.png "ファイルの種類: アップロード時の拡張子 .pdf と異なります"
+check_mark "拡張子を無くした PDF" application/pdf a.pdf a "ファイルの種類: アップロード時の拡張子 .pdf と異なります"
+check_mark "種類の記録が無いときは、アップロード時のファイル名の横" "" a.pdf a.png "アップロード時のファイル名: アップロード時の拡張子 .pdf と異なります"
+check_mark "正しい画像" image/jpeg a.jpg b.jpg ""
+check_mark "書き方だけの違い (.JPG の JPEG)" image/jpeg a.jpeg a.JPG ""
+check_mark "書き方だけの違い (.jfif の JPEG)" image/jpeg a.jfif a.jfif ""
+check_mark "種類が octet-stream の .pptx" application/octet-stream a.pptx b.pptx ""
+check_mark "種類が違っていても、アップロード時と同じ .csv" application/vnd.ms-excel a.csv a.csv ""
+check_mark "SVG" image/svg+xml a.svg a.svg ""
+check_mark "アップロード時に拡張子が無かった PDF" application/pdf a a.pdf ""
+check_mark "アップロード時から拡張子の無い画像" image/png a a ""
+check_mark "今の拡張子が種類と合う" application/pdf a.dat a.pdf ""
+check_mark "Markdown にした .txt" text/plain a.txt a.md ""
+check_mark "アップロード時のファイル名の記録が無い PDF" application/pdf "" a.png ""
+php -r '$i = imagecreatetruecolor(4, 4); imagejpeg($i, $argv[1]);' "$WORK/real.jpg"
+helper make RenameTest/up wiki > /dev/null
+curl -sk -o /dev/null -X POST -H "Origin: ${ORIGIN}" -F option=attach -F action=write \
+     -F "files[]=@${WORK}/real.jpg;type=image/png;filename=up.png" "${URL}/?RenameTest/up"
+check_eq "画面から .png の名前で添付した本物の JPEG" "up.png: 拡張子が中身と違います" "$(marks_of "RenameTest/up&option=attach")"
+check_eq "  直した名前にリネームすると消える" "done=1||" \
+         "$(result_of "$(rename_page RenameTest/up/up.png RenameTest/up/up.jpg)")|$(marks_of "RenameTest/up&option=attach")"
+echo
+
+echo "5. PHP の警告"
 log_after=$(sudo wc -l "$PHP_ERROR_LOG" 2>/dev/null | awk '{print $1}')
 check_eq "PHP-FPM のログに新しい警告が出ない" "" \
          "$(sudo tail -n +"$((log_before + 1))" "$PHP_ERROR_LOG" 2>/dev/null | grep -v '^$' | head -5)"
