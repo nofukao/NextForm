@@ -486,7 +486,11 @@ function wiki_operator_bracelink(&$context, $node, $tree) {
 	    list($pagename_tokens, $section_tokens) = 
 		wiki_tokens_separate($locate_tokens, new WikiSymbolToken('#', 0, 0));
 	    $pagename = wiki_tokens_to_string($pagename_tokens);
-	    $pagename = page_path_to_pagename($pagename, $context['page']['name']);
+	    /* [[#見出し]] はそのページ自身。空のまま読むとトップページになる ([[/#見出し]] がトップ) */
+	    if(trim($pagename) === '')
+		$pagename = $context['page']['name'];
+	    else
+		$pagename = page_path_to_pagename($pagename, $context['page']['name']);
 	    $sectionname = wiki_tokens_to_string($section_tokens);
 	    $id = page_get_section_id($pagename, $sectionname);
 	} else {

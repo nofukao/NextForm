@@ -77,6 +77,9 @@ function wiki_parse_parameters(&$context, $tree, $requires) {
 	$param = wiki_tokens_to_string($tokens);
 	if(preg_match('/^\[\[(.*)\]\]$/', $param, $maches)) {
 	    $requires['pagename'] = page_path_to_pagename($maches[1], $context['page']['name'], false);
+	    /* 相対の指定を解く前の文字 (#見出し を分けるのに使う) */
+	    if(array_key_exists('page_locate', $requires))
+		$requires['page_locate'] = $maches[1];
 	} else if(preg_match('/^\s*([^=]+)\s*=\s*(.*)$/', $param, $maches) &&
 		  array_key_exists('equalities', $requires) &&
 		  array_key_exists($maches[1], $requires['equalities'])){
