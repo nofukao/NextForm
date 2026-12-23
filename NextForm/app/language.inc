@@ -94,6 +94,9 @@ $LANGUAGE['ja'] = array(
     'Download' => 'ダウンロード',
 
     'First' => '最初',
+    'Previous and next days' => '前後の日',
+    ' ($week$)' => '（$week$）',
+    ', page $number$' => ' $number$ 番目',
     'Prev' => '前',
     'Next' => '次',
     'Last' => '最後',

@@ -28,6 +28,7 @@ pre, code, tt {
 /* 本文の幅を止める。長い行は読みにくい */
 article.main > h1,
 article.main > section.page,
+article.main > nav.day_nav,
 article.main > footer {
     max-width: 46em;
 }

@@ -7,14 +7,16 @@
 # 飛ばしたときは合格ではない。リリースの前の一巡では、Firefox のある所で流し直す。
 #
 # 環境変数:
-#   CALENDAR_LIST_TIMEOUT   結果を待つ秒数 (既定: 60)
+#   CALENDAR_LIST_TIMEOUT   結果を待つ秒数 (既定: 90)
 #
 # 作業ツリーのコードで &calendar を描き、全テーマの CSS と合わせて、いろいろな幅の iframe で
 # 見る (tests/calendar-list/)。確かめるのは次のもの。
 #   - 767px までは一覧、768px からは表。show=toc も同じ。サイドは表のまま
 #   - 横にはみ出さない。題名は 3 行まで。「＋」はいつも見える。行と押せる所の大きさ
 #   - 一覧で押したとき、中身が浮いて出ない
-# 何を書き出すか (出す日・順・権限) は tests/calendar.sh で見る。
+#   - 日付のページの前後のリンク (design-day-nav.md) が、1 行で、44px 以上の高さで、はみ出さず、
+#     本文と幅がそろうこと。端の日に、親のリンクが「前」「次」のあった所へ来ないこと
+# 何を書き出すか (出す日・順・権限) は tests/calendar.sh と tests/day-nav.sh で見る。
 #
 # サイトは作らない (sudo は要らない)。描くのも CSS を作るのも、一時フォルダーに写した
 # 作業ツリーの中で行い、php -S で配る。一時フォルダーは終わるときに消す。
@@ -22,7 +24,7 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TIMEOUT="${CALENDAR_LIST_TIMEOUT:-60}"
+TIMEOUT="${CALENDAR_LIST_TIMEOUT:-90}"
 . "${REPO_ROOT}/tests/theme-lib.sh"
 
 if ! command -v firefox > /dev/null; then

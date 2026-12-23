@@ -1055,6 +1055,13 @@ URLの最後に ""&&calendar_order=asc"" を付けたものをリンクやブッ
 -タイトルの無いページは，見出しをつないだものがそのページへのリンクになります．
 -週の表示では，一覧の上と下の端のボタンで範囲を広げます．空いた週は行が増えず，上に書いてある範囲だけが変わります．
 
+*前後の日へのリンク
+日付のページ(''年-月-日''と''年-月-日_番号'')を開くと，本文の上と下に，前の日・親のページ・次の日へのリンクが自動で出ます．
+-ページの無い日と，読む権限の無いページは飛ばします．月や年もまたぎます．前も次も無ければ何も出ません．
+-同じ日に2つ以上のページがあれば，番号の順に移ります．2つ目からは日付の後ろに番号が付きます．
+-親のページへ戻ると，カレンダーがその日の月で開きます．
+-サイドや取り込んだページ，印刷，[[エクスポート:../../../Export]]したファイルには出ません．
+
 *同じ日のページ
 同じ日に2つ以上のページを作れます．ページ名は ''年-月-日''(1つ目)，''年-月-日_2''，''年-月-日_3''… です
 (番号は9999まで)．
@@ -1199,6 +1206,13 @@ oldest day at the top, use the URL with ""&&calendar_order=asc"" added to the en
 -For a page without a title, its headings joined together are the link to the page.
 -When showing weeks, the buttons at the top and the bottom of the list widen the range. For empty weeks no rows are
 added, and only the range written at the top changes.
+
+*Links to the days before and after
+Opening the page of a day (''year-month-day'' or ''year-month-day_number'') shows links to the previous day, the parent page and the next day above and below the text.
+-Days without a page and pages you cannot read are skipped. The links go across months and years. With neither a previous nor a next page, nothing is shown.
+-When a day has two or more pages, the links follow the order of their numbers. The number is shown after the date from the second page on.
+-Going back to the parent page opens the calendar at the month of that day.
+-They are not shown in the side, in included pages, in print, or in [[exported:../../../Export]] files.
 
 *Pages of the same day
 A day can have two or more pages. They are named ''year-month-day'' (the first),

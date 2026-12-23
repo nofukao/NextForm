@@ -253,6 +253,9 @@ check_eq "  同じ日の 2 つ目のページも書き出す" "success" \
 check_eq "  書き出したカレンダーに「＋」が出ない" "no" "$(contains "$(exported cal cal.html)" 'class="create"')"
 check_eq "  狭い画面の一覧は隠したまま書き出し、順のボタンは出ない" "yes|no" \
          "$(contains "$(exported cal cal.html)" '<div class="calendar_list" hidden')|$(contains "$(exported cal cal.html)" 'list_order')"
+# 日付のページの前後のリンクは書き出さない (たどって全部の日を書き出してしまうため。design-day-nav.md)
+check_eq "  書き出した日のページに、前後の日のリンクが出ない" "yes|no" \
+         "$(contains "$(exported cal "$(output_of "$OUT_CAL1" "ExportTest/Cal/${DAY1}" | cut -f1)")" '本文')|$(contains "$(exported cal "$(output_of "$OUT_CAL1" "ExportTest/Cal/${DAY1}" | cut -f1)")" 'day_nav')"
 check_eq "  書き出しでエラーが出ない" "" \
          "$(printf '%s\n' "$OUT_CAL1" | awk -F'\t' '$1 == "error" { print $2 }' | head -3)"
 sleep 1

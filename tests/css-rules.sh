@@ -103,6 +103,12 @@ rules_common() {
     check "カレンダーの一覧の題名は 3 行で切る" \
           "bool(re.search(r'calendar_list a\.title span\.text\s*\{[^}]*-webkit-line-clamp:\s*3', css, re.S))"
 
+    # 日付のページの前後のリンク。テーマによらず印刷で消し、指で押せる高さにする。
+    check "前後の日のリンクは印刷で出ない" \
+          "bool(re.search(r'@media print\s*\{[^{}]*nav\.day_nav\s*\{[^}]*display:\s*none', css, re.S))"
+    check "前後の日のリンクは 44px 以上の高さ" \
+          "bool(re.search(r'nav\.day_nav a\s*\{[^}]*min-height:\s*(4[4-9]|[5-9][0-9])px', css, re.S))"
+
     # 添付の拡張子が中身と違うときの印。エラーの色は明るい色調では薄い背景色で、
     # 文字の色にすると読めない。背景に対するコントラスト (WCAG の 4.5) を見る。
     check "拡張子の食い違いの印は、背景に対して読める赤" \

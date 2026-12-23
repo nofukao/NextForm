@@ -17,6 +17,7 @@ require_once(APP_DIR_PATH . '/option.inc');
 require_once(APP_DIR_PATH . '/sentence.inc');
 require_once(APP_DIR_PATH . '/user_history.inc');
 require_once(APP_DIR_PATH . '/pagelist.inc');
+require_once(APP_DIR_PATH . '/datenav.inc');
 require_once(APP_DIR_PATH . '/tag.inc');
 require_once(APP_DIR_PATH . '/lock.inc');
 require_once(APP_DIR_PATH . '/search.inc');
@@ -91,7 +92,12 @@ function main() {
     $main_page_output = option($args, '', $is_continue);
     if($is_continue) {
 	dom_set_self_link_pagename($main_pagename);
-	$main_page_output .= page($main_pagename, $main_page, $args, true);
+	$page_output = page($main_pagename, $main_page, $args, true);
+	/* 日付のページを開いたときは、本文の上と下に前後の日へのリンクを出す */
+	$day_nav = '';
+	if($main_page['done_action'] === 'show' && !empty($main_page['is_exists']))
+	    $day_nav = datenav_html($main_page['name']);
+	$main_page_output .= $day_nav . $page_output . $day_nav;
 	if(isset($main_page['title_dom'])) {
 	    $title_dom =  $main_page['title_dom'];
 	}

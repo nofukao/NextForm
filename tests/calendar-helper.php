@@ -1,12 +1,16 @@
 <?php
 /*
- * tests/calendar.sh からサイトの中で実行される検証ヘルパ。
+ * tests/calendar.sh と tests/day-nav.sh からサイトの中で実行される検証ヘルパ。
  *
  *   php calendar-helper.php <index.php> <管理者ユーザー名> <検査名> [引数..]
  *
  * 検査名:
  *   write <名前> <種別> <本文>    normalize を通して保存する (written=1/0)
  *   delete <名前>                 ページを消す (deleted=1/0)
+ *   rename <名前> <新しい名前>    名前を変える (renamed=1/0)
+ *   write-while-open <名前>       新しいページを保存する (written=)・消す (deleted=)。その途中で、
+ *   delete-while-open <名前>      ほかの人が日付のページを開いて一覧を探したことにする
+ *   days <親>                     page_find() の返す日付のページ (days=<空白区切り>)
  *   render <名前> [calendar の値] [引数=値..]
  *                                 管理者 (書ける人) としてページの本文を描いた HTML
  *   side <名前> [calendar の値]   サイドのページとして描いた HTML
@@ -54,7 +58,70 @@ function test_write($pagename, $type, $contents) {
     return page_write($page, $contents, $ticket);
 }
 
+/*
+ * 保存・削除の途中に、日付のページを探す page_find() (別の人が開いたのと同じ) をはさむ。
+ * 削除は、古い索引を作るために本文を読むところ。新しいページの保存は、本文を書くところ
+ * (本文をストリームで渡し、読まれたときに探す)。
+ */
+function test_find_days($parent) {
+    return page_find($parent, wiki_operator_calendar_day_pages_condition($parent));
+}
+function test_find_texts(&$page) {
+    global $test_find_texts;
+    test_find_days(dirname($page['name']));
+    $f = $test_find_texts;
+    return $f($page);
+}
+class TestFindStream {
+    var $context;
+    var $text;
+    static $parent;
+    function stream_open($path, $mode, $options, &$opened_path) {
+	$this->text = "本文\n";
+	return true;
+    }
+    function stream_read($count) {
+	test_find_days(self::$parent);
+	$text = $this->text;
+	$this->text = '';
+	return $text;
+    }
+    function stream_eof() {
+	return $this->text === '';
+    }
+    function stream_stat() {
+	return array();
+    }
+}
+
 switch($check) {
+
+case 'rename':
+    printf("renamed=%d\n", page_rename($rest[0], $rest[1]) ? 1 : 0);
+    break;
+
+case 'write-while-open':
+    stream_wrapper_register('testfind', 'TestFindStream');
+    TestFindStream::$parent = dirname($rest[0]);
+    $page = page_create($rest[0]);
+    $page['meta']['type'] = 'text';
+    $fp = fopen('testfind://body', 'rb');
+    printf("written=%d\n", page_write($page, $fp) ? 1 : 0);
+    break;
+
+case 'delete-while-open':
+    $page = page_read($rest[0]);
+    $test_find_texts = $HANDLERS[$page['meta']['type']]['texts'];
+    $HANDLERS[$page['meta']['type']]['texts'] = 'test_find_texts';
+    printf("deleted=%d\n", page_delete($page) ? 1 : 0);
+    break;
+
+case 'days':
+    $names = array();
+    foreach(test_find_days($rest[0]) as $found)
+	$names[] = page_get_simplename($found['name']);
+    printf("days=%s\n", implode(' ', $names));
+    break;
 
 case 'write':
     printf("written=%d\n", test_write($rest[0], $rest[1], $rest[2]) ? 1 : 0);
