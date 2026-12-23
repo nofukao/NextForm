@@ -71,5 +71,9 @@ section.page.section > section.section {
 <?php echo(theme_heading_indent_markdown_selectors($heading_h, 'ul') . ",\n" . theme_heading_indent_markdown_selectors($heading_h, 'ol')); ?> {
     margin-left: <?php echo(theme_heading_indent_markdown_px($heading_h) + THEME_LIST_INDENT); ?>px;
 }
+<?php /* 表の中だけを横に送る表 (.markdown.css) が、下げた分だけ本文からはみ出さないように */ ?>
+<?php echo(theme_heading_indent_markdown_selectors($heading_h, 'table')); ?> {
+    max-width: calc(100% - <?php echo(theme_heading_indent_markdown_px($heading_h)); ?>px);
+}
 <?php } ?>
 <?php } ?>

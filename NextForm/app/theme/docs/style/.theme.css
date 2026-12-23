@@ -112,6 +112,23 @@ th {
     border-bottom-width: 2px;
 }
 
+/*
+ * カレンダー。本文の幅 (46em) では 7 列に狭いので、広い画面では右の空きまで使う。
+ * 132px は、本文の左右の余白とスクロールバーと、見出しの字下げの分。
+ */
+@media screen and (min-width: 1200px) {
+    article:not(.side) table.calendar {
+	width: max(98%, min(62em, 80vw - 132px));
+    }
+    /* 列はこれより広がらないので、余白は .base.css の詰めた幅のままにする */
+    article:not(.side) table.calendar td {
+	padding: 4px 3px;
+    }
+    article:not(.side) table.calendar dl dd {
+	margin: 0;
+    }
+}
+
 /* 引用 */
 blockquote {
     border: none;

@@ -100,7 +100,7 @@
 ./tests/short-title.sh      # 短いタイトル・カレンダーのタイトル・一覧の目次 (複製サイトを作る。要 sudo)
 ./tests/calendar.sh         # カレンダー (URL の日付と時間帯、同じ日の複数のページ、maxlength=、&datepages。複製サイトを作る。要 sudo)
 ./tests/day-nav.sh          # 日付のページの前後の日へのリンク (複製サイトを作る。要 sudo)
-./tests/calendar-list.sh    # 狭い画面のカレンダーの一覧と、前後の日へのリンクの見え方 (Firefox のヘッドレス。サイトは作らない。Firefox が無ければ終了コード 3 で飛ばす)
+./tests/calendar-list.sh    # 狭い画面のカレンダーの一覧、広い画面の表と長い言葉のはみ出し、前後の日へのリンクの見え方 (Firefox のヘッドレス。サイトは作らない。Firefox が無ければ終了コード 3 で飛ばす)
 ./tests/editor.sh           # 編集欄のオートインデント (Firefox のヘッドレス。サイトは作らない。Firefox が無ければ終了コード 3 で飛ばす)
 ```
 

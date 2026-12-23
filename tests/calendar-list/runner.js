@@ -45,8 +45,10 @@ function inspect(frame, name, isNarrow, kind) {
     check(name + ' サイドは広いときだけ、表のまま',
 	  shown($1('article.side table.calendar tbody')) === !isNarrow && !$1('article.side .calendar_list'), '違う');
 
-    if(!isNarrow)
+    if(!isNarrow) {
+	checkScroll(doc, name);
 	return;
+    }
 
     var row = $1('#title .calendar_list li.exists .body');
     row.dispatchEvent(new win.MouseEvent('click', {bubbles: true}));
@@ -100,6 +102,92 @@ function inspect(frame, name, isNarrow, kind) {
     }
     if(kind == 'week')
 	check(name + ' 範囲を広げるボタン', $all('#title .calendar_list a.more').filter(shown).length == 2, '2 つない');
+}
+
+/* 途中で折れた短い言葉 (空白と - で区切った英数字と記号の並びで、12 字まで。前後の記号も数える) */
+function brokenWords(doc, element) {
+    var walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    var broken = [];
+    for(var node = walker.nextNode(); node; node = walker.nextNode()) {
+	var regex = /[!-,.-~]+/g, match;
+	while((match = regex.exec(node.nodeValue))) {
+	    if(match[0].length > 12)
+		continue;
+	    var range = doc.createRange();
+	    range.setStart(node, match.index);
+	    range.setEnd(node, match.index + match[0].length);
+	    var tops = Array.prototype.filter.call(range.getClientRects(), function(r) { return r.width > 0.5; })
+		.map(function(r) { return Math.round(r.top); });
+	    if(tops.some(function(top) { return Math.abs(top - tops[0]) > 4; }))
+		broken.push(match[0]);
+	}
+    }
+    return broken;
+}
+
+/* ページが横に動かないか */
+function checkScroll(doc, name) {
+    check(name + ' ページが横に動かない', doc.documentElement.scrollWidth <= doc.documentElement.clientWidth,
+	  doc.documentElement.scrollWidth + ' > ' + doc.documentElement.clientWidth);
+}
+
+/* 広い画面の表が画面に収まるか (月・週・深い見出しの下) */
+function inspectFit(frame, name, theme, width) {
+    var doc = frame.contentDocument;
+    var section = doc.querySelector('article.main > section.page').getBoundingClientRect();
+    checkScroll(doc, name);
+    Array.prototype.forEach.call(doc.querySelectorAll('.fit table.calendar'), function(table, i) {
+	var where = name + ' ' + ['月', '週', '深い所の月'][i];
+	var rect = table.getBoundingClientRect();
+	check(where + ' 表が出ている', shown(table.querySelector('tbody')), '見えない');
+	/* docs は、広い画面では本文の幅 (46em) より広く取り、右の空きを使う */
+	if(theme != 'docs' || width < 1200)
+	    check(where + ' 表が本文の幅に収まる', rect.right <= section.right + 0.5, rect.right + ' > ' + section.right);
+	else if(i == 0)
+	    check(where + ' docs の広い画面では本文より広い', rect.right > section.right + 50, rect.right + ' / ' + section.right);
+	var widths = Array.prototype.map.call(table.querySelectorAll('tbody tr:nth-child(2) td'), function(td) {
+	    return td.getBoundingClientRect().width;
+	});
+	/* 日付 (2026-08-01) は折らないので、狭いと、その列が少し広くなる */
+	if(theme != 'basic-font-20')
+	    check(where + ' 長い言葉のある列だけが広がらない', widths.length == 7 && Math.max.apply(null, widths) - Math.min.apply(null, widths) < 16, widths);
+	if(i == 0 && theme != 'basic-font-20' && width >= 900)
+	    check(where + ' 短い言葉は途中で折れない', brokenWords(doc, table.querySelector('tbody')).length == 0,
+		  brokenWords(doc, table.querySelector('tbody')).slice(0, 5));
+    });
+}
+
+/* 本文の長い言葉と、Markdown の表 */
+function inspectProse(frame, name, width) {
+    var doc = frame.contentDocument;
+    var win = frame.contentWindow;
+    var section = doc.querySelector('article.main > section.page').getBoundingClientRect();
+    checkScroll(doc, name);
+    var tables = doc.querySelectorAll('section.markdown table:not(.calendar)');
+    check(name + ' 表が 7 つ', tables.length == 7, tables.length);
+    Array.prototype.forEach.call(tables, function(table, i) {
+	var kind = i == 6 ? 'list' : ['short', 'code', 'word'][i % 3];
+	var isLong = kind != 'short';
+	/* 320px で一番深い見出しの下は、短い表でも収まらないことがある (余白の広いテーマ) */
+	var isFree = width == 320 && i >= 3 && kind == 'short';
+	var where = name + ' ' + (i == 6 ? '箇条書きの中' : i < 3 ? '浅い所' : '深い所') + 'の表 ' + kind;
+	var rect = table.getBoundingClientRect();
+	var cells = table.querySelectorAll('th, td');
+	var first = cells[0].getBoundingClientRect(), last = cells[cells.length - 1].getBoundingClientRect();
+	check(where + ' 本文の幅に収まる', rect.right <= section.right + 0.5, rect.right + ' > ' + section.right);
+	/* 1920px では長い言葉も収まることがある (テーマによる) */
+	if(!isFree && (!isLong || width <= 1200))
+	    check(where + ' 長い言葉のときだけ、表の中で横に送れる', (table.scrollWidth > table.clientWidth + 1) === isLong,
+		  table.scrollWidth + ' / ' + table.clientWidth);
+	check(where + ' 縦には送らない', table.scrollHeight <= table.clientHeight + 1, table.scrollHeight + ' / ' + table.clientHeight);
+	check(where + ' 外枠が二重にならない', Math.abs(first.left - rect.left) <= 1 && Math.abs(first.top - rect.top) <= 1 &&
+	      (isLong || isFree || Math.abs(last.right - rect.right) <= 1),
+	      [first.left - rect.left, first.top - rect.top, last.right - rect.right].join(' '));
+	check(where + ' 角の線が欠けない', win.getComputedStyle(table).borderTopLeftRadius == '0px', win.getComputedStyle(table).borderTopLeftRadius);
+	check(where + ' 時刻は途中で折れない', brokenWords(doc, table.querySelector('tbody tr td')).length == 0, '折れた');
+    });
+    var calendar = doc.querySelector('section.markdown table.calendar');
+    check(name + ' 埋め込んだカレンダーは表のまま', win.getComputedStyle(calendar).display == 'table', win.getComputedStyle(calendar).display);
 }
 
 /* 日付のページの前後のリンク (上と下の 2 つ) */
@@ -195,10 +283,31 @@ window.addEventListener('load', function() {
 	if(kind != 'mid' && kind != 'years')
 	    jobs.push(['basic-font-20', 'ja-nav-' + kind, 375]);
     });
+    var fitWidths = [768, 800, 900, 1024, 1199, 1200, 1440, 1920];
+    ['basic', 'plain', 'docs', 'card', 'basic-font-20'].forEach(function(theme) {
+	jobs.push([theme, 'ja-fit-words', fitWidths]);
+	jobs.push([theme, 'ja-fit-unbroken', fitWidths]);
+	jobs.push([theme, 'ja-prose', [320, 375, 767, 768, 1200, 1920]]);
+    });
     var next = function() {
 	if(jobs.length == 0)
 	    return load('basic', 'ja-month', 360).then(resize);
 	var job = jobs.shift();
+	/* 幅の並びは、読み直さずに 1 つずつ変えて見る */
+	if(job[2] instanceof Array) {
+	    return load(job[0], job[1], job[2][0]).then(function(frame) {
+		job[2].forEach(function(width) {
+		    var name = job[0] + ' ' + job[1] + ' ' + width;
+		    frame.style.width = width + 'px';
+		    if(job[1] == 'ja-prose')
+			inspectProse(frame, name, width);
+		    else
+			inspectFit(frame, name, job[0], width);
+		});
+		frame.parentNode.removeChild(frame);
+		return next();
+	    });
+	}
 	return load(job[0], job[1], job[2]).then(function(frame) {
 	    var nav = job[1].match(/-nav-(.*)$/);
 	    if(nav)

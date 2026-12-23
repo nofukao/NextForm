@@ -138,6 +138,25 @@ section.markdown li > input[type="checkbox"] {
 section.markdown table {
     border-collapse: collapse;
 }
+/*
+ * 本文より広い表は、表の中だけを横に送る。マスの中 (コードだけでも) を折れるようにすると、
+ * 収まっている表まで列の割り方が変わるので、折らない。
+ *
+ * 外枠は端のマスの線が受け持つ (block にすると、表の線とマスの線が 1 本にまとまらず二重になる)。
+ * 角も丸めない (罫線を閉じた表では効いていなかったのが、block では効いて角の線が欠ける)。
+ * 埋め込んだカレンダーは折って収める (.base.css) ので、外す。紙では送れないので、画面だけ。
+ * 節の字下げの分は .heading.css が幅の上限から引く。
+ */
+@media screen {
+    section.markdown table:not(.calendar) {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+	overflow-x: auto;
+	border: none;
+	border-radius: 0;
+    }
+}
 
 /* 脚注。本文より控えめにして、上に区切りを置く */
 section.markdown div.footnotes {
