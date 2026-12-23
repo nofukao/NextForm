@@ -26,7 +26,8 @@ fork 元の ToraToraWiki 1.3.10 (rev.1285) からの差分という視点で書�
 - 確認の道具で、`--user` を付け忘れたり名前を打ち間違えたりすると、ログインの画面の HTML を出して終了コード 1 で
   止まっていました。理由を標準エラーに出し、終了コード 2 (使い方の誤り) で止まるようにしました。1 は
   「直すものがある」と同じで、見分けられませんでした。ゲストが全ページを読めるサイトでは、今までどおり
-  `--user` が無くても動きます。対象は `markdown_link_check`・`markdown_change_check`・`markdown_wikilink_check`・
+  `--user` が無くても動きます。ただし、利用者の一覧に無い名前を渡すと、そのサイトでも止まります
+  (0.27.0 まではゲストとして動いていました)。対象は `markdown_link_check`・`markdown_change_check`・`markdown_wikilink_check`・
   `search_index_check --deep` (`--repair` も)・`wiki_syntax_survey`・`wiki_to_markdown` です
 - `markdown_link_check` と `markdown_change_check` の出力から、ページの本文に仕込まれた制御文字 (端末の表示を
   乱すもの) を外すようにしました
