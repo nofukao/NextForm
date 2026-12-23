@@ -107,7 +107,9 @@ function datenav_html($pagename) {
     $parent = dirname($pagename);
     if(auth_has_permission($parent, 'read') && page_is_exists($parent)) {
 	$parent_page = page_read($parent);
-	$title = trim(default_value($parent_page['meta']['title'], ''));
+	/* 題名は改行を含むことがある。1 行に収めるため空白にする (?? は不正な UTF-8 の備え) */
+	$title = default_value($parent_page['meta']['title'], '');
+	$title = trim(preg_replace('/\s+/u', ' ', $title) ?? $title);
 	if($title === '')
 	    $title = page_get_simplename($parent);
 	/* 親のカレンダーをその日の月で開く。月を移るリンクと同じく、検索エンジンにはたどらせない */

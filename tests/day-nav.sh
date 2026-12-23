@@ -189,6 +189,10 @@ check_eq "保存の途中で誰かが開いても、書いた日が一覧に出�
          "$(helper write-while-open "$D/2026-02-12")|$(contains "$(helper days "$D")" 2026-02-12)|$(nav "$D/2026-02-08" | sed 's/.* | //')"
 check_eq "削除の途中で誰かが開いても、消した日が一覧のキャッシュに残らない" "deleted=1|no|-" \
          "$(helper delete-while-open "$D/2026-02-12")|$(contains "$(helper days "$D")" 2026-02-12)|$(nav "$D/2026-02-08" | sed 's/.* | //')"
+check_eq "開いたページが一覧のキャッシュに無くても、前と次が正しい (前提: 一覧に無い)" \
+         "written=1|2/8（日） ›>2026-02-08|2/1（日）_10>2026-02-01_10|2/8（日） ›>2026-02-08" \
+         "$(helper write-behind "$D/2026-02-05")|$(nav "$D/2026-02-01_10" | sed 's/.* | //')|$(nav "$D/2026-02-05" | sed 's/^‹ //; s/ | .* | /|/')"
+helper delete "$D/2026-02-05" > /dev/null
 echo
 
 echo "3. 読めないページ (未ログインの人に)"
@@ -202,8 +206,9 @@ w "$P/Alone" markdown "本文"
 w "$P/Alone/2026-03-01" markdown "本文"
 w "$P/Alone/2026-03-02" markdown "本文"
 check_eq "読めない日を飛ばす" "2/1（日）_2 ›>2026-02-01_2" "$(nav "$D/2026-01-05" | sed 's/.* | //')"
-NAV_HTML="$(curl -sk "${URL}/?$D/2026-01-05" | grep -o '<nav [^>]*class="day_nav.*</nav>')"
-check_eq "  読めない日の名前が出ない" "no|no" "$(contains "$NAV_HTML" '1/31')|$(contains "$NAV_HTML" '01-31')"
+PAGE="$(curl -sk "${URL}/?$D/2026-01-05")"
+check_eq "  読めない日の名前が HTML のどこにも出ない" "no|no|no" \
+         "$(contains "$PAGE" '1/31')|$(contains "$PAGE" '2026-01-31')|$(contains "$PAGE" '2026-02-01"')"
 check_eq "読めない親は出さない (前後は出す)" "- | - | 3/2（月） ›>2026-03-02" "$(nav "$P/Closed/2026-03-01" "$P/Closed")"
 check_eq "無い親も出さない" "- | - | 3/2（月） ›>2026-03-02" "$(nav "$P/None/2026-03-01" "$P/None")"
 check_eq "ほかの日が読めないページだけなら、何も出さない" "none" "$(nav "$P/Alone/2026-03-01")"
@@ -213,6 +218,11 @@ check_eq "  読めるようになれば出る。題名の無い親は、ペー�
 echo
 
 echo "4. 出ない所"
+w "$P/Lines" wiki "$(printf -- '&title{架空の\n日記}\n')"
+w "$P/Lines/2026-03-01" markdown "本文"
+w "$P/Lines/2026-03-02" markdown "本文"
+check_eq "親の題名の改行は空白にする (1 行に収める)" "- | 架空の 日記>&calendar=2026-03-01 | 3/2（月） ›>2026-03-02" \
+         "$(nav "$P/Lines/2026-03-01" "$P/Lines")"
 w "$P/One/2026-03-01" markdown "本文"
 w "2026-03-01" markdown "本文"
 w "2026-03-02" markdown "本文"
@@ -227,9 +237,17 @@ check_eq "書ける人にも、ふつうの画面には出る" "- | Alone>&calen
 for a in action=edit action=source option=history option=attach option=summary option=rename option=meta option=subpage; do
     check_eq "ほかの画面 ($a)" "none" "$(nav "$D/2026-02-01&$a")"
 done
+check_eq "プレビュー (前提: 書いた文字が出ている)" "yes|no" \
+         "$(PAGE="$(curl -sk -X POST -H "Origin: $(printf '%s' "$URL" | grep -o '^[a-z]*://[^/]*')" \
+              -d action=write -d preview=1 \
+              --data-urlencode "contents=プレビューの本文" "${URL}/?$D/2026-02-01")"
+            printf '%s|%s' "$(contains "$PAGE" '>プレビューの本文</p>')" "$(contains "$PAGE" 'class="day_nav')")"
 w "$P/Inc" wiki "$(printf -- '&include([[%s/2026-02-01]]);\n' "$D")"
 w "$P/Embed" markdown "$(printf -- '![](/%s/2026-02-01)\n' "$D")"
-check_eq "取り込んだとき (&include と Markdown)" "none|none" "$(nav "$P/Inc")|$(nav "$P/Embed")"
+for n in Inc Embed; do
+    check_eq "取り込んだとき ($n。前提: 取り込んだ本文が出ている)" "yes|none" \
+             "$(contains "$(curl -sk "${URL}/?$P/$n" | tr -d '\n')" "data-pagename=\"$D/2026-02-01\"")|$(nav "$P/$n")"
+done
 sudo sed -i "0,/^<?php/s##<?php\ndefine('SIDE_PAGENAME', '$D/2026-02-01');#" "${SITE}/index.php"
 sleep $(( ${OPCACHE_FREQ:-2} + 1 ))
 check_eq "サイドのページにしたとき (前提: サイドに出ている)" "yes|none" \

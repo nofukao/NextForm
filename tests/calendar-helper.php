@@ -10,6 +10,7 @@
  *   rename <名前> <新しい名前>    名前を変える (renamed=1/0)
  *   write-while-open <名前>       新しいページを保存する (written=)・消す (deleted=)。その途中で、
  *   delete-while-open <名前>      ほかの人が日付のページを開いて一覧を探したことにする
+ *   write-behind <名前>           一覧のキャッシュを消さずに新しいページを保存する (written=)
  *   days <親>                     page_find() の返す日付のページ (days=<空白区切り>)
  *   render <名前> [calendar の値] [引数=値..]
  *                                 管理者 (書ける人) としてページの本文を描いた HTML
@@ -114,6 +115,14 @@ case 'delete-while-open':
     $test_find_texts = $HANDLERS[$page['meta']['type']]['texts'];
     $HANDLERS[$page['meta']['type']]['texts'] = 'test_find_texts';
     printf("deleted=%d\n", page_delete($page) ? 1 : 0);
+    break;
+
+case 'write-behind':
+    $page = page_create($rest[0]);
+    $page['meta']['type'] = 'text';
+    $contents = "本文\n";
+    $error = null;
+    printf("written=%d\n", storage_page_write($page, $contents, $error) ? 1 : 0);
     break;
 
 case 'days':
