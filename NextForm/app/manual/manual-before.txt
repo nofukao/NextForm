@@ -3975,6 +3975,7 @@ NextFormにはNextFormで作成したページをhtmlファイル,画像ファ�
 設定表を書いたら，表でリンクにしたページを作成しておいてください．
 htmlファイルにしたいページは種別wikiか種別Markdownのページで，その他のページは種別textか種別fileのページで作成するのがおすすめです．
 種別wikiと種別Markdownのページは，画面に表示するときと同じようにHTMLに変換して書き出されます．
+ただし，日付のページの上下に出る前後の日へのリンクは書き出されません．
 
 次にこの設定にしたがって実際にファイルの書き出しを行うためのボタンを作成します．
 このボタンを作成するには
@@ -4229,7 +4230,8 @@ Once the setup table is written, create the pages you made into links in the tab
 We recommend making the pages you want as HTML files pages of type wiki or type
 Markdown, and the other pages of type text or type file.
 Pages of type wiki and type Markdown are converted to HTML, just as they are when shown
-on the screen.
+on the screen. The links to the days before and after, shown above and below the page of a
+day, are not written out, though.
 
 Next, make a button that actually writes the files out following this setup.
 To make this button, write

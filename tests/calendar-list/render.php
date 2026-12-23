@@ -41,7 +41,10 @@ $pages = array(
     'D/2026-08-09' => "&title{日曜の題名}\n本文\n",
     'D/' . datepage_format(time()) => "&title{今日の題名}\n本文\n",
     );
-foreach($pages as $name => $contents) {
+foreach($pages as $name => $contents)
+    write_page($name, $contents);
+
+function write_page($name, $contents) {
     $page = page_create($name);
     storage_page_read($page);
     $page['meta']['type'] = 'wiki';
@@ -94,6 +97,46 @@ foreach($kinds as $kind => $setting) {
 </body></html>
 HTML;
     file_put_contents("$out_dir/$lang-$kind.html", $html);
+}
+
+/*
+ * 日付のページの前後のリンク (datenav.inc)。種類ごとに、開くページと、ある日のページと、親の題名。
+ *   mid 間の日 / long 親の題名が長い / first いちばん古い日 (題名が長い) / year 片側に年
+ *   years 両側に年と番号
+ */
+$long_title = 'とても長い題名の架空の日記のページ その二 と三';
+$navs = array(
+    'mid' => array('2026-12-21', array('2026-12-20', '2026-12-22'), '架空の日記'),
+    'long' => array('2026-12-21', array('2026-12-20', '2026-12-22'), $long_title),
+    'first' => array('2026-12-21', array('2026-12-22'), $long_title),
+    'last' => array('2026-12-21', array('2026-12-20'), $long_title),
+    'number' => array('2026-12-19_3', array('2026-12-19_2', '2026-12-20'), $long_title),
+    'year' => array('2026-12-31', array('2026-12-30', '2027-12-31'), $long_title),
+    'years' => array('2026-12-21', array('2025-12-31_10', '2027-12-22_12'), $long_title),
+    );
+foreach($navs as $kind => $setting) {
+    list($current, $others, $title) = $setting;
+    $parent = 'N/' . $kind;
+    $pages = array($parent => "&title{" . $title . "}\n本文\n", "$parent/$current" => "本文\n");
+    foreach($others as $name)
+	$pages["$parent/$name"] = "本文\n";
+    foreach($pages as $name => $contents)
+	write_page($name, $contents);
+    $nav = datenav_html("$parent/$current");
+    $html = <<<HTML
+<!DOCTYPE html>
+<html lang="$lang"><head><meta charset="utf-8">
+<link rel="stylesheet" type="text/css" href="%THEME%/main.css" media="all" />
+</head><body>
+<article class="side"><section class="page section" data-pagename="Side">サイド</section></article>
+<article class="main"><h1>架空の題名</h1>
+<ul class="messages"></ul>
+$nav<section class="page section" data-pagename="$parent/$current"><section class="markdown">
+<p>本文の文字。</p><img alt="" style="float:right;width:100px;height:200px;background:#999"></section></section>$nav
+<footer>フッター</footer></article>
+</body></html>
+HTML;
+    file_put_contents("$out_dir/$lang-nav-$kind.html", $html);
 }
 exit(0);
 ?>

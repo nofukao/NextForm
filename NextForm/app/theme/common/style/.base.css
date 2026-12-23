@@ -586,6 +586,83 @@ div.calendar_list a.title span.text {
     overflow: hidden;
 }
 
+/*
+ * 日付のページの前後の日へのリンク (datenav.inc)
+ *
+ * 左右の列は中身の幅を下回らず、無い側にも日付 1 つ分の幅を残す (「前」を続けて押してきた
+ * 指の下に、親のリンクが来ないように)。真ん中の親の題名は、残りの幅で「…」にする。
+ * 入りきらない狭い幅では、曜日を先に隠して日付と番号を残す。years_1 / years_2 は年の付いた数。
+ */
+nav.day_nav {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(2.5em, auto) minmax(max-content, 1fr);
+    column-gap: 8px;
+    clear: both;
+    margin: 8px 0;
+    border-bottom: solid 1px rgba(128, 128, 128, 0.4);
+    line-height: 1.4;
+}
+section.page + nav.day_nav {
+    border-top: solid 1px rgba(128, 128, 128, 0.4);
+    border-bottom: none;
+}
+nav.day_nav:before,
+nav.day_nav:after {
+    grid-row: 1;
+    width: 6.5em;
+    content: "";
+}
+nav.day_nav:before {
+    grid-column: 1;
+}
+nav.day_nav:after {
+    grid-column: 3;
+}
+nav.day_nav a {
+    display: flex;
+    grid-row: 1;
+    align-items: center;
+    min-height: 44px;
+    white-space: pre;
+    text-decoration: none;
+}
+nav.day_nav a.prev {
+    grid-column: 1;
+    justify-self: start;
+}
+nav.day_nav a.parent {
+    grid-column: 2;
+    min-width: 0;
+}
+nav.day_nav a.parent span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+nav.day_nav a.next {
+    grid-column: 3;
+    justify-self: end;
+}
+@media screen and (max-width: <?php echo(THEME_FONT_SIZE_NORMAL * 21); ?>px) {
+    nav.day_nav span.week {
+	display: none;
+    }
+}
+@media screen and (max-width: <?php echo(THEME_FONT_SIZE_NORMAL * 25); ?>px) {
+    nav.day_nav.years_1 span.week {
+	display: none;
+    }
+}
+@media screen and (max-width: <?php echo(THEME_FONT_SIZE_NORMAL * 29); ?>px) {
+    nav.day_nav.years_2 span.week {
+	display: none;
+    }
+}
+@media print {
+    nav.day_nav {
+	display: none;
+    }
+}
+
 /* wiki &include */
 figure.figure {
     display: inline-block;

@@ -273,6 +273,11 @@ function page_write(&$page, &$contents, &$ticket = '', &$error = PAGE_WRITE_ERRO
     }
     $result = storage_page_write($page, $contents, $error);
     if($result) {
+	/*
+	 * 一覧のキャッシュは、保存のあとにもう一度消す。上で消してから保存が終わるまでの
+	 * あいだに誰かが一覧を開くと、このページの無い一覧がキャッシュされ、次に書くまで残る。
+	 */
+	cache_delete($page['name'], 'page_find_', true);
 	if(isset($old_tags))
 	    tag_alltags_update($old_tags, $new_tags);
 	user_history_add_page_view($page['name']);
@@ -379,6 +384,8 @@ function page_delete(&$page) {
 	    $old_ngrams = search_page_ngram($page);
 	$result = storage_page_delete($page);
 	if($result) {
+	    /* 保存と同じ理由で、一覧のキャッシュをもう一度消す (page_write()) */
+	    cache_delete($page['name'], 'page_find_', true);
 	    /* タグ一覧の件数から、消したページのタグを引く (page_write() が足した分) */
 	    tag_alltags_update(tag_get_page_tags($page), array());
 	    if(SEARCH_ENGINE === 'builtin')

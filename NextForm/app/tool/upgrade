@@ -853,6 +853,20 @@ if($up_old_version === null || version_compare($up_old_version, '0.26.0', '<')) 
 }
 
 /*
+ * 0.27.0 で、日付のページの上と下に前の日・親・次の日のリンクを出した
+ * (docs/development/design-day-nav.md)。ToraToraWiki からも知らせる。
+ * docs/upgrade-guide.md の「日付のページの前後の日へのリンクを確かめる」と 1 対 1。
+ * 版数は、この変更を載せて配る版に合わせること。
+ */
+if($up_old_version === null || version_compare($up_old_version, '0.27.0', '<')) {
+    upgrade_out("");
+    upgrade_out("  日付のページの前後の日へのリンクを確かめてください (0.27.0):");
+    upgrade_out("    名前が 親/2026-12-21 の形のページの上と下に、前の日・親・次の日のリンクが自動で出ます");
+    upgrade_out("    前後の日へのリンクを手で書いてあるページでは、二重になります");
+    upgrade_out("    先の日付で作った下書きも、読む権限のある人には「次」に出ます");
+}
+
+/*
  * 0.27.0 で、Wiki 記法の [[#見出し]] をトップページでなくそのページの見出しにした
  * (docs/development/design-wiki-heading-link.md)。ToraToraWiki からも知らせる。
  * docs/upgrade-guide.md の「Wiki 記法の [[#見出し]] の行き先を確かめる」と 1 対 1。
