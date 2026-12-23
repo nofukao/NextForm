@@ -399,6 +399,30 @@ convert_page "$S" "$(confirm_ticket)" > /dev/null
 check_eq "変換した" "markdown" "$(value_of "$(helper meta "$S" type)" meta)"
 check_eq "  (前提) 変換前のリンクが取れている" "12" "$(printf '%s\n' "$before_links" | grep -c .)"
 check_eq "リンクの行き先 (見出しも) が変換の前と同じ" "$before_links" "$(page_link_targets "$S")"
+# . と .. は、./ と ../ にする (0.27.0 までは /. と /..。design-fixes-0271.md §3)
+S=WikiMdTest/SamePath/Relative
+sudo install -o "$SITE_OWNER" -m 644 "${FIXTURES}/input/RelativePath.wiki" "${FIX}/SameRelative.wiki"
+helper write-wiki "$S" "${FIX}/SameRelative.wiki" > /dev/null
+# 取り込みが先にあるので、リンクの並ぶ段落だけを見る。出すのは「ページ名#見出しの有無」
+named_links() {
+    curl -sk "${WIKI_MD_TEST_URL}/?${S}" | python3 -c '
+import re, sys
+body = re.search("表示名に記号.*?もともと", sys.stdin.read(), re.S).group(0)
+for a in re.findall(r"<a [^>]*>", body):
+    name = re.search(r"data-link-pagename=\"([^\"]*)\"", a)
+    print((name.group(1) if name else "?") + ("#" if "data-link-section=" in a else ""), end=" ")
+'
+}
+before_links="$(named_links)"
+open_confirm "$S" > /dev/null
+convert_page "$S" "$(confirm_ticket)" > /dev/null
+check_eq "変換した" "markdown" "$(value_of "$(helper meta "$S" type)" meta)"
+check_eq ". と .. のリンクの行き先は、変換の前から親と自分" \
+         "WikiMdTest/SamePath# $S WikiMdTest/SamePath WikiMdTest/SamePath $S " "$before_links"
+check_eq "  変換したあとも同じ" "$before_links" "$(named_links)"
+curl -sk "${WIKI_MD_TEST_URL}/?${S}" > "$WORK/relative"
+check_eq "  .. の取り込みは、親のページを取り込む" "yes" \
+         "$(contains "$(cat "$WORK/relative")" 'data-pagename="WikiMdTest/SamePath" class="page')"
 echo
 
 echo "13. Wiki 記法の見出しへのリンクの行き先 (design-wiki-heading-link.md)"

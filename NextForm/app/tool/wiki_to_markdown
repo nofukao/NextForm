@@ -45,8 +45,7 @@ eval_index_php($index_path);
 define('APP_DIR_PATH', dirname(dirname(__FILE__)));
 require_once(APP_DIR_PATH . '/main.inc');
 
-if($user !== '')
-    $GLOBALS['AUTH_GET_USER_CACHE'] = array('name' => $user, 'method' => 'digest');
+tool_set_user($user);
 head_tags_init();
 
 if(!page_is_exists($pagename)) {

@@ -920,11 +920,15 @@ function wiki_markdown_include(&$state, &$context, $tree, $extra_options = array
 /*
  * wiki のページの指定を Markdown の行き先にする。名前だけは wiki ではトップ階層、
  * Markdown では子なので / を付ける。./ と ../ はそのまま。空はこのページ。
+ * . と .. (このページと親) は ./ と ../ にする。/. と /.. でも行き先は同じだが、
+ * トップからの指定に見える。
  */
 function wiki_markdown_page_path($path) {
     $path = trim($path);
     if($path === '')
 	return './';
+    if($path === '.' || $path === '..')
+	return $path . '/';
     if(strpos($path, './') === 0 || strpos($path, '../') === 0 || substr($path, 0, 1) === '/')
 	return $path;
     return '/' . $path;

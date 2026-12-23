@@ -568,8 +568,13 @@ check_cmd "  調べるコマンドを出す" \
           "grep -q 'php .*/app/tool/markdown_link_check .*/index.php --user 管理者名' '${DIST}/from-0.12.log'"
 check_cmd "  手順書にも同じコマンドがある" \
           "grep -q '^php app/tool/markdown_link_check /path/to/wiki/index.php --user 管理者名$' '${REPO_ROOT}/docs/upgrade-guide.md'"
-# 手順書のコマンドを実走する。tora2 の複製に Markdown のページは無い
-LINK_CHECK=$(sudo php "${TEST_SITE}/app/tool/markdown_link_check" "${TEST_SITE}/index.php" --user admin 2>&1)
+# 手順書のコマンドを実走する。tora2 の複製に Markdown のページは無い。
+# 道具は一覧に無い名前を断る (0.27.1) ので、管理者の名前をサイトから引く ([18] [19] でも使う)。
+# app/tool/page は root では動かないので、サイトの持ち主で流す
+ADMIN_USER=$(sudo -u "${SITE_OWNER%%:*}" php "${TEST_SITE}/app/tool/page" "${TEST_SITE}/index.php" users |
+             jq -r '[.[] | select(.permission == "admin") | .name][0] // empty')
+check_cmd "  (前提) 管理者の名前が引けた" "[[ -n '${ADMIN_USER}' ]]"
+LINK_CHECK=$(sudo php "${TEST_SITE}/app/tool/markdown_link_check" "${TEST_SITE}/index.php" --user "$ADMIN_USER" 2>&1)
 check_eq  "  そのコマンドが動く (直すものが無ければ終了コード 0)" "0" "$?"
 check_cmd "  直すものが無いと言う" "grep -q '問題なし' <<< \"\$LINK_CHECK\""
 BAD_STORAGE=$(sudo find "${TEST_SITE}/storage" \! -user "${SITE_OWNER%%:*}" -printf '%P\n' 2>/dev/null | head -5)
@@ -602,7 +607,7 @@ check_cmd "  0.22.0 より前からなので、カレンダーの見え方 (0.22
 check_cmd "  手順書にも同じコマンドがある" \
           "grep -q '^php app/tool/markdown_change_check /path/to/wiki/index.php --user 管理者名$' '${REPO_ROOT}/docs/upgrade-guide.md'"
 # 手順書のコマンドを実走する。tora2 の複製に Markdown のページは無い
-CHANGE_CHECK=$(sudo php "${TEST_SITE}/app/tool/markdown_change_check" "${TEST_SITE}/index.php" --user admin 2>&1)
+CHANGE_CHECK=$(sudo php "${TEST_SITE}/app/tool/markdown_change_check" "${TEST_SITE}/index.php" --user "$ADMIN_USER" 2>&1)
 check_eq  "  そのコマンドが動く (当てはまるところが無ければ終了コード 0)" "0" "$?"
 check_cmd "  当てはまるところが無いと言う" "grep -q '問題なし' <<< \"\$CHANGE_CHECK\""
 BAD_STORAGE=$(sudo find "${TEST_SITE}/storage" \! -user "${SITE_OWNER%%:*}" -printf '%P\n' 2>/dev/null | head -5)
@@ -639,7 +644,7 @@ check_cmd "  手順書にも同じコマンドがある" \
 check_cmd "  手順書の節の見出し" \
           "grep -q '^### Markdown の \`\[\[名前\]\]\` の行き先を確かめる ★0.25.0★$' '${REPO_ROOT}/docs/upgrade-guide.md'"
 # 手順書のコマンドを実走する。tora2 の複製に Markdown のページは無い
-WIKILINK_CHECK=$(sudo php "${TEST_SITE}/app/tool/markdown_wikilink_check" "${TEST_SITE}/index.php" --user admin 2>&1)
+WIKILINK_CHECK=$(sudo php "${TEST_SITE}/app/tool/markdown_wikilink_check" "${TEST_SITE}/index.php" --user "$ADMIN_USER" 2>&1)
 check_eq  "  そのコマンドが動く (直すものが無ければ終了コード 0)" "0" "$?"
 check_cmd "  直すものが無いと言う" "grep -q '問題なし' <<< \"\$WIKILINK_CHECK\""
 BAD_STORAGE=$(sudo find "${TEST_SITE}/storage" \! -user "${SITE_OWNER%%:*}" -printf '%P\n' 2>/dev/null | head -5)

@@ -337,6 +337,14 @@ function install_done($dom, $args) {
 	message_error(lf('Cannot write file $filename$.', array('filename' => $filepath)));
 	return false;
     }
+    /*
+     * OPcache に、書き換えた index.php を読み直させる。しないと、しばらく古い index.php
+     * (インストーラ) が動き続け、クッキーの無い人には「クッキーを有効にして…」が返る。
+     * ファイルの更新を確かめない設定 (opcache.validate_timestamps=0) では、PHP を再起動
+     * するまで続く。opcache.restrict_api で禁じられていると警告が出るので、抑える。
+     */
+    if(function_exists('opcache_invalidate'))
+	@opcache_invalidate($filepath, true);
     
     $values = array();
     $contents = setup_read('site');

@@ -82,13 +82,8 @@ define('APP_DIR_PATH', dirname(dirname(__FILE__)));
 require_once(APP_DIR_PATH . '/main.inc');
 
 if($is_deep || $repair_pagename !== '') {
-    /*
-     * 本文を読み直す。CLI にはセッションが無く auth_get_user() が false を
-     * 返すため、読み取りに権限が要るサイトでは弾かれる。
-     * deploy/scripts/gen-pages.php と同じ方法で管理者を差し込む。
-     */
-    if($user !== '')
-	$GLOBALS['AUTH_GET_USER_CACHE'] = array('name' => $user, 'method' => 'digest');
+    /* 本文を読み直すので、管理者を差し込む (tool/common) */
+    tool_set_user($user);
     /*
      * 本文の変換は &pre(code) などで head_tags_add_javascript() を呼ぶ。
      * CLI では $head_tags が未初期化のままだと Fatal error になる。

@@ -394,6 +394,7 @@ Markdown の `[[..]]` (ページの本文・添付した .md・表の中) の行
 - 既存の確認の道具 (`markdown_link_check`・`markdown_change_check`) は、`--user` を付け忘れて読めないページが
   あると、HTML を出して終了コード 1 で止まる。「直すものがある」と同じ終了コードで見分けられない。
   出力の制御文字も外していない。
+  → この 2 つは v0.27.1 で直した ([design-fixes-0271.md](design-fixes-0271.md))。
 
 ---
 
