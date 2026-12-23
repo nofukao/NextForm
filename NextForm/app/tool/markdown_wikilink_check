@@ -106,13 +106,8 @@ eval_index_php($index_path);
 define('APP_DIR_PATH', dirname(dirname(__FILE__)));
 require_once(APP_DIR_PATH . '/main.inc');
 
-/*
- * 本文を読む。CLI にはセッションが無く auth_get_user() が false を返すため、
- * 読み取りに権限が要るサイトでは弾かれる。markdown_link_check と同じ方法で
- * 管理者を差し込む。
- */
-if($user !== '')
-    $GLOBALS['AUTH_GET_USER_CACHE'] = array('name' => $user, 'method' => 'digest');
+/* 本文を読むので、管理者を差し込む (tool/common) */
+tool_set_user($user);
 head_tags_init();
 
 $converter = markdown_converter();
@@ -122,15 +117,6 @@ if($converter === false) {
 }
 /* 描画はしない。木を作るだけなので、表示と同じ拡張で読む */
 $parser = new League\CommonMark\Parser\MarkdownParser($converter->getEnvironment());
-
-/*
- * 本文から来た文字を端末に出せる形にする。制御文字と、表示の向きを変える文字
- * (行の並びを入れ替えて見せられる) を外す
- */
-function wikilink_check_printable($text) {
-    $result = preg_replace('/[\p{Cc}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text);
-    return is_null($result) ? preg_replace('/[\x00-\x1f\x7f]/', '', $text) : $result;
-}
 
 /*
  * 1 つの [[..]] を調べる。直す必要があれば分類 (a/b) と、いまの行き先・
@@ -278,7 +264,7 @@ foreach($pagenames as $pagename) {
 	preg_match('/^\s*/', $raw, $matches);
 	$fixed = $matches[0] . '/' . substr($raw, strlen($matches[0]));
 	$column = wikilink_check_column($node);
-	$found[$class][] = wikilink_check_printable(
+	$found[$class][] = tool_printable(
 	    sprintf('%s %d 行目: [[%s]] → %s (これまで %s)  直した書き方: [[%s]]%s%s',
 		    $pagename, wikilink_check_line($node, $lines), $raw, $now, $old, $fixed, $marks,
 		    ($column === 1 || $column === 3) ? sprintf(' [表の %d 列目]', $column) : ''));

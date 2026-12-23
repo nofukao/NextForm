@@ -34,4 +34,56 @@ function eval_index_php($file_path, $check_owner = true) {
     
     eval($matches[2]);
 }
+
+/*
+ * 本文を読む道具で、--user の利用者を認証の結果として差し込む。main.inc を読んだあとに呼ぶ。
+ *
+ * CLI にはセッションが無く auth_get_user() が false を返すため、渡さなければログインしていない
+ * 利用者 (guest) として読む。読めないページに当たると、auth_check() がログインの画面の HTML を
+ * 出して終了コード 1 で終わる。多くの道具で 1 は「直すものがある」なので、見分けられない。
+ * 一覧に無い名前も guest の権限に落ちるので、打ち間違えても同じになる。
+ *
+ * どちらも、理由を標準エラーに出して終了コード 2 (使い方の誤り) で終わらせる。出力は溜めて
+ * おき、途中で止まったら捨てる。
+ */
+function tool_set_user($user) {
+    global $AUTH_PERMISSIONS;
+    if($user !== '') {
+	if(!isset($AUTH_PERMISSIONS[$user]))
+	    tool_user_fail(sprintf('その利用者はいません: %s', tool_printable($user)));
+	$GLOBALS['AUTH_GET_USER_CACHE'] = array('name' => $user, 'method' => 'digest');
+    }
+    ob_start();
+    register_shutdown_function('tool_auth_shutdown', $user);
+}
+
+/* auth_check() が断って終わったかは、置いていった HTTP の状態で見分ける */
+function tool_auth_shutdown($user) {
+    if(!in_array(http_response_code(), array(401, 403), true))
+	return;
+    while(ob_get_level() > 0)
+	ob_end_clean();
+    tool_user_fail($user === '' ?
+		   '読めないページがあります。--user に管理者の名前を付けてください。' :
+		   sprintf('%s では読めないページがあります。--user に管理者の名前を付けてください。',
+			   tool_printable($user)));
+}
+
+function tool_user_fail($message) {
+    global $argv;
+    fprintf(STDERR, "%s\n", $message);
+    fprintf(STDERR, "利用者の名前と権限は、次で見られます: php %s/page %s users\n", dirname(__FILE__),
+	    isset($argv[1]) ? $argv[1] : 'index.php');
+    exit(2);
+}
+
+/*
+ * 本文から来た文字を端末に出せる形にする。制御文字と、表示の向きを変える文字
+ * (行の並びを入れ替えて見せられる) を外す。端末を操作する文字を、ページを書ける人が
+ * 仕込めるため。
+ */
+function tool_printable($text) {
+    $result = preg_replace('/[\p{Cc}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text);
+    return is_null($result) ? preg_replace('/[\x00-\x1f\x7f]/', '', $text) : $result;
+}
 ?>

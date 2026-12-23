@@ -42,6 +42,8 @@
  *   /名前 のリンクで、いま実在するページを指すものも出さない。直したあとの
  *   リンク (A を / 付きにしたもの) がこの形になるので、出すと直しても消えない。
  *
+ * 本文から来た文字の制御文字と表示の向きを変える文字は外して出す。
+ *
  * 終了コード: 0 = 直すものが無い / 1 = 直すものがある / 2 = 使い方の誤り
  */
 
@@ -93,13 +95,8 @@ eval_index_php($index_path);
 define('APP_DIR_PATH', dirname(dirname(__FILE__)));
 require_once(APP_DIR_PATH . '/main.inc');
 
-/*
- * 本文を読む。CLI にはセッションが無く auth_get_user() が false を返すため、
- * 読み取りに権限が要るサイトでは弾かれる。search_index_check と同じ方法で
- * 管理者を差し込む。
- */
-if($user !== '')
-    $GLOBALS['AUTH_GET_USER_CACHE'] = array('name' => $user, 'method' => 'digest');
+/* 本文を読むので、管理者を差し込む (tool/common) */
+tool_set_user($user);
 head_tags_init();
 
 $converter = markdown_converter();
@@ -224,7 +221,7 @@ function report_links($title, $notes, $lines, $list_max) {
 	    report("\t... 他 %d 件", count($lines) - $n);
 	    break;
 	}
-	report("\t%s", $line);
+	report("\t%s", tool_printable($line));
     }
     report('');
 }
