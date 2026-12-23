@@ -101,6 +101,8 @@
 ./tests/calendar.sh         # カレンダー (URL の日付と時間帯、同じ日の複数のページ、maxlength=、&datepages。複製サイトを作る。要 sudo)
 ./tests/day-nav.sh          # 日付のページの前後の日へのリンク (複製サイトを作る。要 sudo)
 ./tests/calendar-list.sh    # 狭い画面のカレンダーの一覧、広い画面の表と長い言葉のはみ出し、前後の日へのリンクの見え方 (Firefox のヘッドレス。サイトは作らない。Firefox が無ければ終了コード 3 で飛ばす)
+./tests/install.sh          # インストーラの画面を最後までたどる (サイトは作らない)
+./tests/tool-user.sh        # 確認の道具で --user を付け忘れたとき・打ち間違えたとき (サイトは作らない)
 ./tests/editor.sh           # 編集欄のオートインデント (Firefox のヘッドレス。サイトは作らない。Firefox が無ければ終了コード 3 で飛ばす)
 ```
 
