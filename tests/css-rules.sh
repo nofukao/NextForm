@@ -103,6 +103,15 @@ rules_common() {
     check "カレンダーの一覧の題名は 3 行で切る" \
           "bool(re.search(r'calendar_list a\.title span\.text\s*\{[^}]*-webkit-line-clamp:\s*3', css, re.S))"
 
+    # 広い画面のカレンダーの表と、Markdown の表と、文章の長い言葉。収まらないときに画面から
+    # はみ出させない。見え方そのものは calendar-list.sh がブラウザで見る。
+    check "カレンダーの表は、列に収まらない言葉を折る (@media の外。印刷でも効く)" \
+          "bool(re.search(r'(?:^|\})\s*(?:/\*.*?\*/\s*)*article:not\(\.side\) table\.calendar td\s*\{[^}]*overflow-wrap:\s*anywhere', css, re.S))"
+    check "文章の長い言葉を折る (表の幅の計算に響かない break-word)" \
+          "bool(re.search(r'section\.page,\s*article\.main > h1\s*\{[^}]*overflow-wrap:\s*break-word', css, re.S))"
+    check "Markdown の表は、収まらなければ中で横に送る (画面だけ。カレンダーと埋め込んだ Wiki の表は外す)" \
+          "bool(re.search(r'@media screen\s*\{\s*section\.markdown table:not\(\.calendar\):not\(:where\([^{]*\)\)\s*\{[^}]*overflow-x:\s*auto', css, re.S))"
+
     # 日付のページの前後のリンク。テーマによらず印刷で消し、指で押せる高さにする。
     check "前後の日のリンクは印刷で出ない" \
           "bool(re.search(r'@media print\s*\{[^{}]*nav\.day_nav\s*\{[^}]*display:\s*none', css, re.S))"

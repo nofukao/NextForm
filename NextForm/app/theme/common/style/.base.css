@@ -135,6 +135,15 @@ section.section:after {
 
 /* element special ========================================= */
 
+/*
+ * 画面より長い言葉 (区切りの無い名前や URL) は途中で折る。break-word は表の列の幅の計算に
+ * 響かないので、表の大きさは変わらない。
+ */
+section.page,
+article.main > h1 {
+    overflow-wrap: break-word;
+}
+
 /* heading */
 /* h1 だけでは種別 markdown の h2〜h6 に当たらない (.constants.php を参照) */
 <?php echo(theme_headings_selector()); ?> {
@@ -435,6 +444,28 @@ table.calendar td.holiday {
 }
 table.calendar td.other_month {
     background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAABHNCSVQICAgIfAhkiAAAAAlwSFlzAAAAIwAAACMB1fQWXQAAABl0RVh0U29mdHdhcmUAd3d3Lmlua3NjYXBlLm9yZ5vuPBoAAAANSURBVAiZY2BgYHAAAABFAEHmOR5KAAAAAElFTkSuQmCC"); /* rbga(0, 0, 0, 0.25) 1x1 pixel image */
+}
+
+/*
+ * 本文の側の表を、画面の幅に収める (サイドのカレンダーには当てない)。列に収まらない長い言葉だけ、
+ * 途中で折る。anywhere でないと、一番長い言葉が列の幅の下限になり、表が画面からはみ出す。
+ * 余白を詰めるのは、折れる言葉を減らすため。一覧に切り替わる幅のすぐ上では、字も小さくする。
+ */
+article:not(.side) table.calendar td {
+    overflow-wrap: anywhere;
+}
+@media screen and <?php echo(THEME_IS_NOT_DEVICE_SMALL); ?> and (max-width: 1399px) {
+    article:not(.side) table.calendar td {
+	padding: 4px 3px;
+    }
+    article:not(.side) table.calendar dl dd {
+	margin: 0;
+    }
+}
+@media screen and <?php echo(THEME_IS_NOT_DEVICE_SMALL); ?> and (max-width: 1199px) {
+    article:not(.side) table.calendar td {
+	font-size: <?php echo(round(THEME_FONT_SIZE_NORMAL * 0.86)); ?>px;
+    }
 }
 
 /* wiki &calendar side */

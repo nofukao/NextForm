@@ -100,6 +100,73 @@ HTML;
 }
 
 /*
+ * 広い画面の表が、画面の幅に収まるか (design-calendar-table-fit.md)。長い英単語の並ぶ題名と、
+ * 区切りの無い長い言葉。題名はすべて架空のもの。
+ */
+$unbroken = str_repeat('longsampleword_', 8);
+$words = array('sample-site(bak)', 'sampleTravel', 'Sample-sites', 'summarizer', 'sampledata(net)', 'v1.23.4', '架空の設定の見直し');
+$fits = array('words' => '', 'unbroken' => ' ' . $unbroken);
+foreach($fits as $kind => $suffix) {
+    for($day = 1; $day <= 31; $day++) {
+	$title = implode(', ', array_slice(array_merge($words, $words), $day % 7, 5));
+	write_page(sprintf('F/%s/2026-08-%02d', $kind, $day), "&title{" . $title . ($day == 5 ? $suffix : '') . "}\n本文\n");
+    }
+    $calendar = render("&calendar([[F/$kind]]);\n", array('calendar' => '2026-08'), true);
+    $nested = render("*見出し\n**見出し\n***見出し\n&calendar([[F/$kind]]);\n", array('calendar' => '2026-08'), true);
+    $week = render("&calendar([[F/$kind]],weeks,behind=1,ahead=1);\n", array('calendar' => '2026-08-05'), true);
+    file_put_contents("$out_dir/$lang-fit-$kind.html", fit_html($lang, <<<HTML
+<div class="fit">$calendar</div>
+<div class="fit">$week</div>
+<div class="fit">$nested</div>
+HTML
+	, 'wiki'));
+}
+
+/*
+ * 本文の長い言葉と、Markdown の表。収まる表 (short)・長いコード (code)・長い言葉 (word) を、
+ * 字下げの無い所と、一番深い見出しの下に置く。
+ *
+ * 埋め込んだページ (markdown_embed の div.embed) も 2 つ置く。Wiki のページのカレンダーと、幅を % で
+ * 決めた表は、表のまま。Markdown のページの表は、同じように中で送る。
+ */
+$table = function($name, $cell) {
+    return "| 時刻 | 名前 | 内容 |\n|---|---|---|\n| 09:30 | $name | 架空の作業 |\n| 10:00–11:00 | 見本 | $cell |\n\n";
+};
+$tables = $table('short', '短い') . $table('code', "前 `$unbroken` 後") . $table('word', "前 $unbroken 後");
+write_page('P', "本文\n");
+$page = page_create('P');
+$page['meta']['type'] = 'markdown';
+$page['is_main'] = true;
+$dom = dom_create_document();
+markdown_convert($page, $dom, "## 節 $unbroken\n\n段落 $unbroken\n\n- 項目 $unbroken\n\n$tables###### 深い節\n\n$tables- 項目\n\n" .
+		 preg_replace('/^(?=.)/m', '  ', $table('list', $unbroken)));
+$embed = function($name, $body) {
+    return '<div class="embed"><section class="page section" data-pagename="' . $name . '">' . $body . '</section></div>';
+};
+$ratio = "|見出し|内容|hw80%w20%\n|a|b|w80%w20%\n";
+$inner = dom_create_document();
+markdown_convert($page, $inner, $table('word', "前 $unbroken 後"));
+$embeds = $embed('W', render("&calendar([[F/words]]);\n\n$ratio\n*節\n$ratio", array('calendar' => '2026-08'), true)) .
+    $embed('M', dom_save_html($inner));
+$markdown = preg_replace('_</section>\s*$_', $embeds . '</section>', dom_save_html($dom));
+file_put_contents("$out_dir/$lang-prose.html", fit_html($lang, $markdown, 'section', "題名 $unbroken"));
+
+function fit_html($lang, $body, $class, $title = '架空の題名') {
+    return <<<HTML
+<!DOCTYPE html>
+<html lang="$lang"><head><meta charset="utf-8">
+<link rel="stylesheet" type="text/css" href="%THEME%/main.css" media="all" />
+</head><body>
+<article class="side"><section class="page section" data-pagename="Side">サイド</section></article>
+<article class="main"><h1>$title</h1>
+<section class="page $class" data-pagename="P">
+$body
+</section></article>
+</body></html>
+HTML;
+}
+
+/*
  * 日付のページの前後のリンク (datenav.inc)。種類ごとに、開くページと、ある日のページと、親の題名。
  *   mid 間の日 / long 親の題名が長い / first いちばん古い日 (題名が長い) / year 片側に年
  *   years 両側に年と番号
