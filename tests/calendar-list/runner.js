@@ -163,9 +163,11 @@ function inspectProse(frame, name, width) {
     var win = frame.contentWindow;
     var section = doc.querySelector('article.main > section.page').getBoundingClientRect();
     checkScroll(doc, name);
-    var tables = doc.querySelectorAll('section.markdown table:not(.calendar)');
+    var tables = Array.prototype.filter.call(doc.querySelectorAll('section.markdown table'), function(table) {
+	return !table.closest('.embed');
+    });
     check(name + ' 表が 7 つ', tables.length == 7, tables.length);
-    Array.prototype.forEach.call(tables, function(table, i) {
+    tables.forEach(function(table, i) {
 	var kind = i == 6 ? 'list' : ['short', 'code', 'word'][i % 3];
 	var isLong = kind != 'short';
 	/* 320px で一番深い見出しの下は、短い表でも収まらないことがある (余白の広いテーマ) */
@@ -186,8 +188,15 @@ function inspectProse(frame, name, width) {
 	check(where + ' 角の線が欠けない', win.getComputedStyle(table).borderTopLeftRadius == '0px', win.getComputedStyle(table).borderTopLeftRadius);
 	check(where + ' 時刻は途中で折れない', brokenWords(doc, table.querySelector('tbody tr td')).length == 0, '折れた');
     });
-    var calendar = doc.querySelector('section.markdown table.calendar');
-    check(name + ' 埋め込んだカレンダーは表のまま', win.getComputedStyle(calendar).display == 'table', win.getComputedStyle(calendar).display);
+    /* 埋め込んだページ。Wiki の表は、幅の指定 (%) が効くように、表のままにする */
+    var display = function(selector) {
+	return Array.prototype.map.call(doc.querySelectorAll(selector), function(table) {
+	    return win.getComputedStyle(table).display;
+	}).join(' ');
+    };
+    var wiki = display('.embed > [data-pagename="W"] table'), markdown = display('.embed > [data-pagename="M"] table');
+    check(name + ' 埋め込んだ Wiki のカレンダーと表は、表のまま', wiki == 'table table table', wiki);
+    check(name + ' 埋め込んだ Markdown の表は、中で横に送る', markdown == 'block', markdown);
 }
 
 /* 日付のページの前後のリンク (上と下の 2 つ) */

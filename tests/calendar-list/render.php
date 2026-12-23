@@ -124,7 +124,10 @@ HTML
 
 /*
  * 本文の長い言葉と、Markdown の表。収まる表 (short)・長いコード (code)・長い言葉 (word) を、
- * 字下げの無い所と、一番深い見出しの下に置く。埋め込んだカレンダーは表のまま。
+ * 字下げの無い所と、一番深い見出しの下に置く。
+ *
+ * 埋め込んだページ (markdown_embed の div.embed) も 2 つ置く。Wiki のページのカレンダーと、幅を % で
+ * 決めた表は、表のまま。Markdown のページの表は、同じように中で送る。
  */
 $table = function($name, $cell) {
     return "| 時刻 | 名前 | 内容 |\n|---|---|---|\n| 09:30 | $name | 架空の作業 |\n| 10:00–11:00 | 見本 | $cell |\n\n";
@@ -137,8 +140,15 @@ $page['is_main'] = true;
 $dom = dom_create_document();
 markdown_convert($page, $dom, "## 節 $unbroken\n\n段落 $unbroken\n\n- 項目 $unbroken\n\n$tables###### 深い節\n\n$tables- 項目\n\n" .
 		 preg_replace('/^(?=.)/m', '  ', $table('list', $unbroken)));
-$markdown = str_replace('</section>', '<div class="embed">' . render("&calendar([[F/words]]);\n", array('calendar' => '2026-08'), true) . '</div></section>',
-			dom_save_html($dom));
+$embed = function($name, $body) {
+    return '<div class="embed"><section class="page section" data-pagename="' . $name . '">' . $body . '</section></div>';
+};
+$ratio = "|見出し|内容|hw80%w20%\n|a|b|w80%w20%\n";
+$inner = dom_create_document();
+markdown_convert($page, $inner, $table('word', "前 $unbroken 後"));
+$embeds = $embed('W', render("&calendar([[F/words]]);\n\n$ratio\n*節\n$ratio", array('calendar' => '2026-08'), true)) .
+    $embed('M', dom_save_html($inner));
+$markdown = preg_replace('_</section>\s*$_', $embeds . '</section>', dom_save_html($dom));
 file_put_contents("$out_dir/$lang-prose.html", fit_html($lang, $markdown, 'section', "題名 $unbroken"));
 
 function fit_html($lang, $body, $class, $title = '架空の題名') {

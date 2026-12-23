@@ -109,8 +109,8 @@ rules_common() {
           "bool(re.search(r'(?:^|\})\s*(?:/\*.*?\*/\s*)*article:not\(\.side\) table\.calendar td\s*\{[^}]*overflow-wrap:\s*anywhere', css, re.S))"
     check "文章の長い言葉を折る (表の幅の計算に響かない break-word)" \
           "bool(re.search(r'section\.page,\s*article\.main > h1\s*\{[^}]*overflow-wrap:\s*break-word', css, re.S))"
-    check "Markdown の表は、収まらなければ中で横に送る (画面だけ。カレンダーは外す)" \
-          "bool(re.search(r'@media screen\s*\{\s*section\.markdown table:not\(\.calendar\)\s*\{[^}]*overflow-x:\s*auto', css, re.S))"
+    check "Markdown の表は、収まらなければ中で横に送る (画面だけ。カレンダーと埋め込んだ Wiki の表は外す)" \
+          "bool(re.search(r'@media screen\s*\{\s*section\.markdown table:not\(\.calendar\):not\(:where\([^{]*\)\)\s*\{[^}]*overflow-x:\s*auto', css, re.S))"
 
     # 日付のページの前後のリンク。テーマによらず印刷で消し、指で押せる高さにする。
     check "前後の日のリンクは印刷で出ない" \

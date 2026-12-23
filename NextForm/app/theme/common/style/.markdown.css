@@ -144,11 +144,14 @@ section.markdown table {
  *
  * 外枠は端のマスの線が受け持つ (block にすると、表の線とマスの線が 1 本にまとまらず二重になる)。
  * 角も丸めない (罫線を閉じた表では効いていなかったのが、block では効いて角の線が欠ける)。
- * 埋め込んだカレンダーは折って収める (.base.css) ので、外す。紙では送れないので、画面だけ。
- * 節の字下げの分は .heading.css が幅の上限から引く。
+ * 紙では送れないので、画面だけ。
+ *
+ * 当てるのは Markdown が作った表だけ。埋め込んだ Wiki のページの表 (カレンダーも) は外す。Wiki の表は幅を %
+ * で決められ、block にすると中の幅が縮む。
+ * 節の字下げの分は .heading.css が幅の上限から引く (その規則が勝つよう、:where() で優先順位を上げない)。
  */
 @media screen {
-    section.markdown table:not(.calendar) {
+    section.markdown table:not(.calendar):not(:where(.embed > section.page > table, .embed > section.page > :not(section.markdown) table)) {
 	display: block;
 	width: fit-content;
 	max-width: 100%;
