@@ -337,10 +337,16 @@ v0.8.0 の配布物を、折りたたみを実装したあとのサイトに入�
 ## 6. リリース
 
 1. 該当バージョンの全項目が終わっていることを確認する
-2. **同梱の Mermaid に安全上の勧告や新しい版が出ていないか見る**
-   (`gh api repos/mermaid-js/mermaid/security-advisories`、
-   `gh release list -R mermaid-js/mermaid`)。勧告は年に何度も出る。
-   直した版があれば `deploy/scripts/update-mermaid.sh --pin 版` で取り直し、
+2. **同梱物に安全上の勧告が出ていないか見る。** 同梱物は 2 つあり、両方を見る。
+   - PHP のライブラリ (`NextForm/app/vendor/`): `composer audit --locked`。
+     出ていれば `composer update league/commonmark --no-install` (名前は出たもの) のあと
+     `deploy/scripts/update-vendor.sh` で取り直す。`CHANGELOG.md` は `app/vendor/` の中にある。
+     変換の仕様が変わるので、実データの複製で全ページの変換を前後で比べる。
+     v0.26.0 まではこの確認が手順に無く、2.10.0 の勧告 6 件に v0.27.0 の準備まで気づかなかった
+   - Mermaid: `gh api repos/mermaid-js/mermaid/security-advisories`、
+     `gh release list -R mermaid-js/mermaid`。勧告は年に何度も出る。
+
+   Mermaid に直した版があれば `deploy/scripts/update-mermaid.sh --pin 版` で取り直し、
    `BROWSER=1 ./tests/mermaid.sh` でブラウザでも確かめる (`setup.md` §3.4)。
    新しい版が elkjs 0.12 以上を含むなら、ELK 本体は GPLv3 と両立する
    (EPL-2.0 OR GPL-3.0-or-later)。`LICENSE` と

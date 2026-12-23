@@ -126,6 +126,9 @@ NextForm は利用者に `composer install` などを求めず、使うライブ
 | `NextForm/app/vendor/` | PHP のライブラリ (league/commonmark など) | `deploy/scripts/update-vendor.sh` (composer が要る) | `composer.lock` |
 | `NextForm/resource/script/mermaid/` | Mermaid (Markdown の図) | `deploy/scripts/update-mermaid.sh` (curl と python3) | `deploy/scripts/mermaid.lock` |
 
+PHP のライブラリに安全上の勧告が出ていないかは `composer audit --locked` で見ます (リリースのたび。
+[workflow.md](workflow.md) §6)。
+
 Mermaid を上げるときは次の順にします。
 
 1. `./deploy/scripts/update-mermaid.sh --pin <版>` で取り直す。npm の登録所の tgz を
