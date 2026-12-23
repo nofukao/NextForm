@@ -7,11 +7,13 @@ function wiki_operator_link(&$context, $dom, $tree) {
 
     $values = array();
     $pagename = $context['page']['name'];
+    $page_locate = '';
     $is_open_new = false;
     $uri = false;
     $charset = 'UTF-8';
     wiki_parse_parameters($context, $tree, array(
 			      'pagename' => &$pagename,
+			      'page_locate' => &$page_locate,
 			      'uri' => &$uri,
 			      'long_flags' => array(
 				  'open' => &$is_open_new
@@ -80,6 +82,21 @@ function wiki_operator_link(&$context, $dom, $tree) {
 	}
     }
 
+    /*
+     * [[ページ#見出し]] は、本文の [[ページ#見出し]] と同じ所を指す。相対の指定を解く前に # で
+     * 分ける (解いたあとでは [[/#見出し]] と [[#見出し]] の区別が無い)。# を含む名前のページが
+     * 実在すれば、今までどおりそのページを指す。$page_label は表示を省いたときの文字 (今までと同じ)。
+     */
+    $page_label = $pagename;
+    $section_id = '';
+    $hash = strpos($page_locate, '#');
+    if($hash !== false && $hash < strlen($page_locate) - 1 && !page_is_exists($pagename)) {
+	$path = substr($page_locate, 0, $hash);
+	$pagename = trim($path) === '' ? $context['page']['name'] :
+	    page_path_to_pagename($path, $context['page']['name']);
+	$section_id = page_get_section_id($pagename, substr($page_locate, $hash + 1));
+    }
+
     if($uri !== false) {
 	$a = dom_append_link($dom, $uri);
 	dom_append_class($a, 'uri external');
@@ -100,6 +117,9 @@ function wiki_operator_link(&$context, $dom, $tree) {
 
 	if($pagename == '') {
 	    $a = dom_append_link($dom, url_make($pagename, $args));
+	} else if($section_id !== '' && empty($args)) {
+	    /* 見出しの id は、URL を渡さないときに付く。編集などの画面へのリンクには付けない */
+	    $a = dom_append_empty_page_link($dom, $pagename, $section_id);
 	} else {
 	    $a = dom_append_empty_page_link($dom, $pagename, '', url_make($pagename, $args));
 	}
@@ -109,7 +129,7 @@ function wiki_operator_link(&$context, $dom, $tree) {
 	dom_set_attribute($a, 'target', '_blank');
 
     if(wiki_tokens_is_whitespace($tree->target)) {
-	$name = $uri !== false ? $uri : $pagename;
+	$name = $uri !== false ? $uri : $page_label;
 	if(isset($action['name']))
 	    $name = lf($action['name'], array('pagename' => $pagename));
 	dom_append_text($a, $name);
@@ -152,6 +172,8 @@ function wiki_operator_link_url_encode_replace($matches) {
 
 *パラメータ
 :&[&[ページ名&]&]|指定したページ名へのリンクになります．省略した場合は現在のページになります．
+ページ名のあとに''#見出し名''を付けると，そのページの見出しへのリンクになります．
+''#見出し名''だけなら現在のページの見出しです(''edit''などの画面へのリンクでは見出しは使われません)．
 :open|新しいウィンドウ(タブ)で開くリンクになります．
 :{URL|パラメータにURLを記述した場合はそのURLへのリンクになります
 (下記のedit,tag,..の指定は無効になります)．
@@ -283,6 +305,8 @@ to the editing screen of a page.
 
 *Parameters
 :&[&[page name&]&]|a link to the page name given. Left out, it is the current page.
+Adding ''#heading name'' after the page name links to that heading of the page.
+''#heading name'' alone is a heading of the current page (links to screens such as ''edit'' do not use the heading).
 :open|a link that opens in a new window (tab).
 :{URL|writing a URL as the parameter makes it a link to that URL
 (the edit, tag and other settings below then have no effect).

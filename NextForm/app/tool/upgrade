@@ -852,6 +852,19 @@ if($up_old_version === null || version_compare($up_old_version, '0.26.0', '<')) 
     upgrade_out("    show=toc のカレンダーも、狭い画面では目次ではなく題名の一覧になります");
 }
 
+/*
+ * 0.27.0 で、Wiki 記法の [[#見出し]] をトップページでなくそのページの見出しにした
+ * (docs/development/design-wiki-heading-link.md)。ToraToraWiki からも知らせる。
+ * docs/upgrade-guide.md の「Wiki 記法の [[#見出し]] の行き先を確かめる」と 1 対 1。
+ * 版数は、この変更を載せて配る版に合わせること。
+ */
+if($up_old_version === null || version_compare($up_old_version, '0.27.0', '<')) {
+    upgrade_out("");
+    upgrade_out("  Wiki 記法の [[#見出し]] の行き先を確かめてください (0.27.0):");
+    upgrade_out("    [[#見出し]] は、そのページの見出しを指します (これまではトップページの見出し)");
+    upgrade_out("    トップページの見出しを指すには [[/#見出し]] と書きます (サイドのページを見てください)");
+}
+
 if($up_backup_path !== null) {
     upgrade_out("");
     upgrade_out("  問題があれば戻せます:");

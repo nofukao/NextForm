@@ -373,18 +373,15 @@ echo
 
 echo "12. ページへのリンクが、変換したあとも同じページを指すこと"
 # 名前だけの [[..]] は、Wiki 記法ではトップ階層、Markdown (0.25.0 から) では子なので、
-# 変換で / を付ける。PagePath.wiki から、#見出し だけのもの 2 つを除いて使う。
-# この 2 つは Wiki 記法での行き先が今のところおかしい ([[#見出し]] はサイトのトップ
-# ページ、&link([[#見出し]]) は「#見出し」という名前のページを指す)。変換したあとは、
-# どちらもそのページの見出しを指す
+# 変換で / を付ける。#見出し だけのもの ([[#見出し]] と &link([[#見出し]])) は、どちらの
+# 記法でもそのページの見出し (0.26.0 までは Wiki 記法だけが別のページを指していた)
 S=WikiMdTest/SamePath
-sed -e 's/、ページの中の見出し \[\[#作り方\]\]//' -e 's/ と &link(\[\[#作り方\]\]){関数の見出し}//' \
-    "${FIXTURES}/input/PagePath.wiki" > "$WORK/SamePath.wiki"
-sudo install -o "$SITE_OWNER" -m 644 "$WORK/SamePath.wiki" "${FIX}/SamePath.wiki"
+sudo install -o "$SITE_OWNER" -m 644 "${FIXTURES}/input/PagePath.wiki" "${FIX}/SamePath.wiki"
 helper write-wiki "$S" "${FIX}/SamePath.wiki" > /dev/null
-# そのページの本文にあるリンクの行き先 (ページ名#見出しの id)。本文の順に 1 行に 1 つ
+# ページ $1 の本文にあるリンクの行き先 (ページ名#見出しの id)。本文の順に 1 行に 1 つ。
+# $2 を付けると、$2 を開いた画面の中の $1 (取り込んだページ・サイド) を見る
 page_link_targets() {
-    curl -sk "${WIKI_MD_TEST_URL}/?$1" | python3 -c '
+    curl -sk "${WIKI_MD_TEST_URL}/?${2:-$1}" | python3 -c '
 import re, sys
 html = sys.stdin.read()
 start = html.find("<section data-pagename=\"%s\"" % sys.argv[1])
@@ -400,11 +397,86 @@ before_links="$(page_link_targets "$S")"
 open_confirm "$S" > /dev/null
 convert_page "$S" "$(confirm_ticket)" > /dev/null
 check_eq "変換した" "markdown" "$(value_of "$(helper meta "$S" type)" meta)"
-check_eq "  (前提) 変換前のリンクが取れている" "10" "$(printf '%s\n' "$before_links" | grep -c .)"
+check_eq "  (前提) 変換前のリンクが取れている" "12" "$(printf '%s\n' "$before_links" | grep -c .)"
 check_eq "リンクの行き先 (見出しも) が変換の前と同じ" "$before_links" "$(page_link_targets "$S")"
 echo
 
-echo "13. PHP の警告が出ていないこと"
+echo "13. Wiki 記法の見出しへのリンクの行き先 (design-wiki-heading-link.md)"
+# $1 ページ  $2 見出し → 行き先の書き方 (ページ#見出しの id)。page_get_section_id() と同じ計算
+heading_target() {
+    python3 -c '
+import hashlib, sys
+h = hashlib.md5(("%s#%s" % (sys.argv[1], sys.argv[2])).encode()).hexdigest()[:8]
+print("%s#%s" % (sys.argv[1], h[0].translate(str.maketrans("0123456789", "ghijklmnop")) + h[1:]))
+' "$1" "$2"
+}
+# 1 行だけの本文を、ページ WikiMdTest/Heading/Page として保存する
+H=WikiMdTest/Heading
+heading_write() {
+    printf '%s\n' "$2" > "$WORK/heading.wiki"
+    sudo install -o "$SITE_OWNER" -m 644 "$WORK/heading.wiki" "${FIX}/heading.wiki"
+    helper write-wiki "$1" "${FIX}/heading.wiki" > /dev/null
+}
+heading_link() {
+    heading_write "$H/Page" "$1"
+    page_link_targets "$H/Page"
+}
+heading_write "$H/Other" '*節'
+SELF="$(heading_target "$H/Page" 節)"
+TOP="$(heading_target Top 節)"
+OTHER="$(heading_target "$H/Other" 節)"
+PARENT="$(heading_target "$H" 節)"
+while IFS=$'\t' read -r source expected; do
+    check_eq "$source" "$expected" "$(heading_link "$source")"
+done <<EOF
+[[#節]]	$SELF
+[[表示:#節]]	$SELF
+[[表示: #節]]	$SELF
+[[表示>#節]]	$SELF
+[[表示>>#節]]	$SELF
+[[.#節]]	$SELF
+[[./#節]]	$SELF
+[[/#節]]	$TOP
+[[..#節]]	$PARENT
+[[$H/Other#節]]	$OTHER
+[[../Other#節]]	$OTHER
+&link([[#節]]){a}	$SELF
+&link([[.#節]]){a}	$SELF
+&link([[./#節]]){a}	$SELF
+&link([[/#節]]){a}	$TOP
+&link([[..#節]]){a}	$PARENT
+&link([[$H/Other#節]]){a}	$OTHER
+&link([[../Other#節]],open){a}	$OTHER
+&link([[$H/Other]]){a}	$H/Other
+&link(){a}	$H/Page
+&link([[$H/None#]]){a}	$H/None#
+&link([[../Other#節]],edit){a}	$H/Other
+EOF
+# href にも見出しの id が付く。表示を省いた文字は今までと同じ。>> と open は新しいタブ
+heading_write "$H/Page" "&link([[$H/Other#節]]);"
+page_body="$(curl -sk "${WIKI_MD_TEST_URL}/?$H/Page")"
+check_eq "&link の href に見出しの id が付く" "1" \
+         "$(printf '%s' "$page_body" | grep -c "href=\"[^\"]*Other#${OTHER#*#}\"")"
+check_eq "表示を省いた &link の文字は、ページ名#見出し のまま" "1" \
+         "$(printf '%s' "$page_body" | grep -c ">$H/Other#節</a>")"
+heading_write "$H/Page" "&link([[../Other#節]],edit){a}"
+check_eq "&link(..,edit) は編集の画面で、見出しは付けない" "1" \
+         "$(curl -sk "${WIKI_MD_TEST_URL}/?$H/Page" | grep -c "href=\"[^\"]*Other&amp;action=edit\"")"
+# # を含む名前のページが実在すれば、&link は今までどおりそのページを指す
+heading_write "$H/C#memo" 'C#'
+check_eq "&link: # を含む名前のページが実在すれば、そのページ" "$H/C#memo" \
+         "$(heading_link "&link([[$H/C#memo]]){a}")"
+# 取り込んだページの中の [[#節]] は、取り込んだ元のページを指す
+heading_write "$H/Inc" '[[#節]]'
+heading_write "$H/Page" "&include([[$H/Inc]]);"
+check_eq "取り込んだページの [[#節]] は、元のページを指す" "$(heading_target "$H/Inc" 節)" \
+         "$(page_link_targets "$H/Inc" "$H/Page")"
+heading_write Side '[[#節]]'
+check_eq "サイドの [[#節]] は、サイドのページを指す" "$(heading_target Side 節)" \
+         "$(page_link_targets Side "$H/Page")"
+echo
+
+echo "14. PHP の警告が出ていないこと"
 log_new=$(sudo tail -n +"$((log_before + 1))" "$PHP_ERROR_LOG" 2>/dev/null \
               | grep -F "$WIKI_MD_TEST_SITE" || true)
 check_eq "検証サイトの警告が増えていない" "" "$log_new"
