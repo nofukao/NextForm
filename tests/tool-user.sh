@@ -41,7 +41,7 @@ rsync -a --exclude '/storage/' --exclude '/theme/' --exclude '/install-info.dat'
 mkdir -p "$SITE/storage/setup"
 sed -i 's/install\.inc/boot.inc/' "$SITE/index.php"
 
-# ゲストの権限を $1 にする。kanri は管理者、dareka は Secret/ を読めない人
+# ゲストの権限を $1 にする。kanri は管理者、dareka は何も読めない人
 cat > "$WORK/permission.php" <<'PHP'
 <?php
 require_once($argv[1] . '/app/tool/common');
